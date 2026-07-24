@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import type { ActivityType } from "@/lib/types";
 import { fleetStats, formatCurrency } from "@/lib/fleet-data";
 import {
@@ -8,6 +9,8 @@ import {
   getLiveUpcomingDeadlines,
   getLiveUpcomingDeadlinesCount,
 } from "@/lib/fleet-live-data";
+import { isDocumentDerivedDeadline } from "@/lib/vehicles/deadlines";
+import { getVehicleDocumentDeepLink } from "@/lib/vehicles/documents";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 
@@ -185,38 +188,63 @@ export function DashboardPageContent() {
               <h2 className="text-sm font-semibold">Upcoming deadlines</h2>
             </div>
             <ul className="divide-y divide-border">
-              {upcomingDeadlines.map((deadline) => (
-                <li key={deadline.id} className="px-5 py-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{deadline.label}</p>
-                      <p className="mt-0.5 font-mono text-xs text-muted">
-                        {deadline.licensePlate}
-                      </p>
+              {upcomingDeadlines.map((deadline) => {
+                const documentHref =
+                  isDocumentDerivedDeadline(deadline) && deadline.sourceDocumentId
+                    ? getVehicleDocumentDeepLink(
+                        deadline.vehicleId,
+                        deadline.sourceDocumentId
+                      )
+                    : `/vehicles/${deadline.vehicleId}`;
+
+                return (
+                  <li key={`${deadline.vehicleId}-${deadline.id}`} className="px-5 py-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{deadline.label}</p>
+                        <p className="mt-0.5 font-mono text-xs text-muted">
+                          {deadline.licensePlate}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${urgencyBadgeClass(deadline.urgency)}`}
+                      >
+                        {urgencyLabel(
+                          deadline.urgency,
+                          deadline.daysRemaining,
+                          deadline.remainingKm
+                        )}
+                      </span>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${urgencyBadgeClass(deadline.urgency)}`}
-                    >
-                      {urgencyLabel(
-                        deadline.urgency,
-                        deadline.daysRemaining,
-                        deadline.remainingKm
-                      )}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-muted">
-                    {deadline.dueDate
-                      ? `Due ${new Date(deadline.dueDate).toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}`
-                      : deadline.targetMileage !== null
-                        ? `Target ${deadline.targetMileage.toLocaleString("it-IT")} km`
-                        : "—"}
-                  </p>
-                </li>
-              ))}
+                    <p className="mt-1.5 text-xs text-muted">
+                      {deadline.dueDate
+                        ? `Due ${new Date(deadline.dueDate).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}`
+                        : deadline.targetMileage !== null
+                          ? `Target ${deadline.targetMileage.toLocaleString("it-IT")} km`
+                          : "—"}
+                    </p>
+                    {isDocumentDerivedDeadline(deadline) ? (
+                      <Link
+                        href={documentHref}
+                        className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
+                      >
+                        Vai al documento
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`/vehicles/${deadline.vehicleId}?tab=deadlines`}
+                        className="mt-2 inline-block text-xs font-medium text-muted hover:text-primary hover:underline"
+                      >
+                        Vai al veicolo
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>

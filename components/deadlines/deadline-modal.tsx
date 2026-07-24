@@ -7,7 +7,8 @@ import type {
 } from "@/lib/types";
 import {
   createEmptyDeadlineForm,
-  DEADLINE_CATEGORIES,
+  isDocumentDrivenDeadlineCategory,
+  MANUAL_DEADLINE_CATEGORIES,
 } from "@/lib/vehicles/deadlines";
 import { getVehicleRepository } from "@/lib/vehicles/service";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,12 @@ export function DeadlineModal({
 
   const handleSave = () => {
     if (!formData.vehicleId) return;
+    if (
+      !isEditing &&
+      isDocumentDrivenDeadlineCategory(formData.category)
+    ) {
+      return;
+    }
     if (
       (formData.triggerType === "date" || formData.triggerType === "both") &&
       !formData.dueDate
@@ -127,11 +134,17 @@ export function DeadlineModal({
               category: e.target.value as VehicleDeadlineFormData["category"],
             })
           }
-          options={DEADLINE_CATEGORIES.map((c) => ({
+          options={MANUAL_DEADLINE_CATEGORIES.map((c) => ({
             value: c.value,
             label: c.label,
           }))}
         />
+        {!isEditing && (
+          <p className="text-xs text-muted">
+            Insurance, Revisione, Bollo and Autorizzazione NCC deadlines are
+            managed from the vehicle Documents tab.
+          </p>
+        )}
         <Select
           label="Trigger Type"
           value={formData.triggerType}

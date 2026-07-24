@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { VehicleDetailPage } from "@/components/vehicles/vehicle-detail-page";
 
@@ -18,7 +19,17 @@ export default async function VehicleDetailRoute({ params }: PageProps) {
 
   return (
     <DashboardShell>
-      <VehicleDetailPage vehicleId={id} />
+      <Suspense
+        fallback={
+          <div className="mx-auto max-w-7xl animate-pulse space-y-6">
+            <div className="h-8 w-48 rounded bg-border" />
+            <div className="h-28 rounded-xl bg-border" />
+            <div className="h-64 rounded-xl bg-border" />
+          </div>
+        }
+      >
+        <VehicleDetailPage vehicleId={id} />
+      </Suspense>
     </DashboardShell>
   );
 }

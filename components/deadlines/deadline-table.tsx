@@ -6,7 +6,9 @@ import {
   canCompleteDeadlineAsMaintenance,
   formatRemaining,
   getTriggerTypeLabel,
+  isDocumentDerivedDeadline,
 } from "@/lib/vehicles/deadlines";
+import { getVehicleDocumentDeepLink } from "@/lib/vehicles/documents";
 import { formatDate, formatMileage } from "@/lib/vehicles/utils";
 import { DeadlinePriorityBadge } from "@/components/deadlines/deadline-priority-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,14 +22,27 @@ function isFleetRow(row: DeadlineRow): row is FleetDeadlineRow {
 interface DeadlineTableProps {
   rows: DeadlineRow[];
   showVehicle?: boolean;
+  /** Required for vehicle-scoped tables so document deep links resolve. */
+  vehicleId?: string;
   onEdit?: (row: DeadlineRow) => void;
   onDelete?: (row: DeadlineRow) => void;
   onComplete?: (row: DeadlineRow) => void;
 }
 
+function resolveDocumentHref(
+  row: DeadlineRow,
+  vehicleId?: string
+): string | null {
+  if (!row.sourceDocumentId) return null;
+  const id = isFleetRow(row) ? row.vehicleId : vehicleId;
+  if (!id) return null;
+  return getVehicleDocumentDeepLink(id, row.sourceDocumentId);
+}
+
 export function DeadlineTable({
   rows,
   showVehicle = true,
+  vehicleId,
   onEdit,
   onDelete,
   onComplete,
@@ -46,6 +61,13 @@ export function DeadlineTable({
     );
   }
 
+  const showActions = Boolean(
+    onEdit ||
+      onDelete ||
+      onComplete ||
+      rows.some((row) => isDocumentDerivedDeadline(row))
+  );
+
   const columns = [
     ...(showVehicle ? ["Vehicle", "Plate"] : []),
     "Deadline Type",
@@ -55,7 +77,7 @@ export function DeadlineTable({
     "Current KM",
     "Remaining",
     "Priority",
-    ...(onEdit || onDelete || onComplete ? ["Actions"] : []),
+    ...(showActions ? ["Actions"] : []),
   ];
 
   return (
@@ -77,91 +99,95 @@ export function DeadlineTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((row) => (
-              <tr key={`${isFleetRow(row) ? row.vehicleId : "vehicle"}-${row.id}`} className="hover:bg-background/40">
-                {showVehicle && isFleetRow(row) && (
-                  <>
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/vehicles/${row.vehicleId}`}
-                        className="font-medium hover:text-primary"
-                      >
-                        {row.vehicleBrand} {row.vehicleModel}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      {row.licensePlate}
-                    </td>
-                  </>
-                )}
-                <td className="px-4 py-3 font-medium">{row.label}</td>
-                <td className="px-4 py-3 text-muted">
-                  {getTriggerTypeLabel(row.triggerType)}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap">
-                  {row.dueDate ? formatDate(row.dueDate) : "—"}
-                </td>
-                <td className="px-4 py-3 tabular-nums whitespace-nowrap">
-                  {row.targetMileage !== null
-                    ? formatMileage(row.targetMileage)
-                    : "—"}
-                </td>
-                <td className="px-4 py-3 tabular-nums whitespace-nowrap">
-                  {formatMileage(row.currentMileage)}
-                </td>
-                <td className="px-4 py-3 text-xs tabular-nums">
-                  {formatRemaining(row)}
-                </td>
-                <td className="px-4 py-3">
-                  <DeadlinePriorityBadge urgency={row.urgency} />
-                </td>
-                {(onEdit || onDelete || onComplete) && (
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      {onComplete && canCompleteDeadlineAsMaintenance(row) && (
-                        <button
-                          type="button"
-                          onClick={() => onComplete(row)}
-                          className="rounded-lg bg-primary/10 px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/20"
-                        >
-                          Complete
-                        </button>
-                      )}
-                      {row.isEditable && onEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(row)}
-                          className="rounded-lg px-2 py-1.5 text-xs text-muted hover:text-foreground"
-                        >
-                          Edit
-                        </button>
-                      )}
-                      {row.isEditable && onDelete && (
-                        <button
-                          type="button"
-                          onClick={() => onDelete(row)}
-                          className="rounded-lg px-2 py-1.5 text-xs text-muted hover:text-red-600"
-                        >
-                          Delete
-                        </button>
-                      )}
-                      {!row.isEditable && (
+            {rows.map((row) => {
+              const documentHref = resolveDocumentHref(row, vehicleId);
+
+              return (
+                <tr
+                  key={`${isFleetRow(row) ? row.vehicleId : "vehicle"}-${row.id}`}
+                  className="hover:bg-background/40"
+                >
+                  {showVehicle && isFleetRow(row) && (
+                    <>
+                      <td className="px-4 py-3">
                         <Link
-                          href={
-                            isFleetRow(row)
-                              ? `/vehicles/${row.vehicleId}?tab=documents`
-                              : "#"
-                          }
-                          className="rounded-lg px-2 py-1.5 text-xs text-primary hover:underline"
+                          href={`/vehicles/${row.vehicleId}`}
+                          className="font-medium hover:text-primary"
                         >
-                          View doc
+                          {row.vehicleBrand} {row.vehicleModel}
                         </Link>
-                      )}
-                    </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {row.licensePlate}
+                      </td>
+                    </>
+                  )}
+                  <td className="px-4 py-3 font-medium">{row.label}</td>
+                  <td className="px-4 py-3 text-muted">
+                    {getTriggerTypeLabel(row.triggerType)}
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {row.dueDate ? formatDate(row.dueDate) : "—"}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums whitespace-nowrap">
+                    {row.targetMileage !== null
+                      ? formatMileage(row.targetMileage)
+                      : "—"}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums whitespace-nowrap">
+                    {formatMileage(row.currentMileage)}
+                  </td>
+                  <td className="px-4 py-3 text-xs tabular-nums">
+                    {formatRemaining(row)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <DeadlinePriorityBadge urgency={row.urgency} />
+                  </td>
+                  {showActions && (
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        {onComplete &&
+                          canCompleteDeadlineAsMaintenance(row) && (
+                            <button
+                              type="button"
+                              onClick={() => onComplete(row)}
+                              className="rounded-lg bg-primary/10 px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+                            >
+                              Complete
+                            </button>
+                          )}
+                        {row.isEditable && onEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(row)}
+                            className="rounded-lg px-2 py-1.5 text-xs text-muted hover:text-foreground"
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {row.isEditable && onDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDelete(row)}
+                            className="rounded-lg px-2 py-1.5 text-xs text-muted hover:text-red-600"
+                          >
+                            Delete
+                          </button>
+                        )}
+                        {documentHref && (
+                          <Link
+                            href={documentHref}
+                            className="rounded-lg px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 hover:underline"
+                          >
+                            Vai al documento
+                          </Link>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

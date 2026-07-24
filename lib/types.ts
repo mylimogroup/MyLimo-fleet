@@ -10,15 +10,29 @@ export type VehicleDocumentCategory =
   | "insurance"
   | "vehicle_inspection"
   | "road_tax"
-  | "leasing_contract";
+  | "ncc_authorization"
+  | "leasing_contract"
+  | "other";
+
+export type VehicleDocumentStatus =
+  | "valid"
+  | "expiring_soon"
+  | "expired"
+  | "no_expiry";
 
 export interface VehicleDocument {
   id: string;
   category: VehicleDocumentCategory;
+  documentNumber: string;
   issueDate: string | null;
   expirationDate: string | null;
+  issuer: string;
+  cost: number | null;
+  notes: string;
   pdfUrl: string | null;
   pdfName: string | null;
+  /** Reserved for Phase 2 persistent storage; unused in mock Phase 1. */
+  fileStorageKey: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -224,10 +238,15 @@ export interface VehicleFormData {
 
 export interface VehicleDocumentFormData {
   category: VehicleDocumentCategory;
+  documentNumber: string;
   issueDate: string | null;
   expirationDate: string | null;
+  issuer: string;
+  cost: number | "";
+  notes: string;
   pdfUrl: string | null;
   pdfName: string | null;
+  fileStorageKey: string | null;
 }
 
 export interface Deadline {

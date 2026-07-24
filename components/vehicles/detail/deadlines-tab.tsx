@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Vehicle, VehicleDeadlineFormData } from "@/lib/types";
 import {
   computeAllDeadlines,
@@ -23,7 +23,12 @@ interface DeadlinesTabProps {
 export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
   const repository = getVehicleRepository();
   const maintenanceRepository = getMaintenanceRepository();
-  const deadlines = computeAllDeadlines(vehicle);
+  // Recompute whenever documents (or mileage) change so document-derived
+  // due dates always track the current expiry on the source document.
+  const deadlines = useMemo(
+    () => computeAllDeadlines(vehicle),
+    [vehicle]
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -97,6 +102,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
       <DeadlineTable
         rows={deadlines}
         showVehicle={false}
+        vehicleId={vehicle.id}
         onEdit={handleEdit}
         onDelete={handleDelete}
         onComplete={handleComplete}

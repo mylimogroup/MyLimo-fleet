@@ -10,6 +10,7 @@ import { getDocumentCategoryLabel } from "@/lib/vehicles/documents";
 import {
   buildDeadlinesFromMaintenance,
   formDataToDeadline,
+  isDocumentDrivenDeadlineCategory,
   maintenanceCategoryToDeadlineCategory,
   maintenanceHistoryType,
   mergeVehicleDeadlines,
@@ -283,6 +284,12 @@ export class MockVehicleRepository implements VehicleRepository {
     vehicleId: string,
     data: VehicleDeadlineFormData
   ): Promise<Vehicle> {
+    if (isDocumentDrivenDeadlineCategory(data.category)) {
+      throw new Error(
+        "Compliance deadlines are managed from vehicle documents and cannot be created manually"
+      );
+    }
+
     const index = vehicleStore.findIndex((v) => v.id === vehicleId);
     if (index === -1) throw new Error(`Vehicle ${vehicleId} not found`);
 
@@ -312,12 +319,24 @@ export class MockVehicleRepository implements VehicleRepository {
     deadlineId: string,
     data: VehicleDeadlineFormData
   ): Promise<Vehicle> {
+    if (isDocumentDrivenDeadlineCategory(data.category)) {
+      throw new Error(
+        "Compliance deadlines are managed from vehicle documents and cannot be edited as manual deadlines"
+      );
+    }
+
     const index = vehicleStore.findIndex((v) => v.id === vehicleId);
     if (index === -1) throw new Error(`Vehicle ${vehicleId} not found`);
 
     const vehicle = vehicleStore[index];
     const existing = vehicle.deadlines.find((d) => d.id === deadlineId);
     if (!existing) throw new Error(`Deadline ${deadlineId} not found`);
+
+    if (isDocumentDrivenDeadlineCategory(existing.category)) {
+      throw new Error(
+        "Compliance deadlines are managed from vehicle documents and cannot be edited as manual deadlines"
+      );
+    }
 
     const now = new Date().toISOString();
     const updated = formDataToDeadline(data, deadlineId);

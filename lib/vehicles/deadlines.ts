@@ -14,21 +14,22 @@ import type {
   VehicleHistoryEntry,
   VehicleListItem,
 } from "@/lib/types";
-import { getDocumentCategoryLabel } from "@/lib/vehicles/documents";
+import {
+  getDocumentCategoryLabel,
+  isComplianceDocumentCategory,
+} from "@/lib/vehicles/documents";
 import { getCategoryLabel } from "@/lib/maintenance/utils";
 
-const ADMIN_DOC_CATEGORIES: VehicleDocumentCategory[] = [
-  "insurance",
-  "road_tax",
-  "vehicle_inspection",
-];
-
-const ADMIN_CATEGORIES: VehicleDeadlineCategory[] = [
+/** Deadline categories driven exclusively by compliance document expiries. */
+export const DOCUMENT_DRIVEN_DEADLINE_CATEGORIES: VehicleDeadlineCategory[] = [
   "insurance",
   "road_tax",
   "vehicle_inspection",
   "ncc_license",
 ];
+
+const ADMIN_CATEGORIES: VehicleDeadlineCategory[] =
+  DOCUMENT_DRIVEN_DEADLINE_CATEGORIES;
 
 export const URGENCY_RANK: Record<DeadlineUrgency, number> = {
   overdue: 0,
@@ -177,12 +178,13 @@ export function urgencyBadgeVariant(
   return "success";
 }
 
-function docToDeadlineCategory(
+export function docToDeadlineCategory(
   category: VehicleDocumentCategory
 ): VehicleDeadlineCategory | null {
   if (category === "insurance") return "insurance";
   if (category === "road_tax") return "road_tax";
   if (category === "vehicle_inspection") return "vehicle_inspection";
+  if (category === "ncc_authorization") return "ncc_license";
   return null;
 }
 
@@ -191,6 +193,24 @@ export function isAdministrativeCategory(
 ): boolean {
   return ADMIN_CATEGORIES.includes(category);
 }
+
+export function isDocumentDrivenDeadlineCategory(
+  category: VehicleDeadlineCategory
+): boolean {
+  return DOCUMENT_DRIVEN_DEADLINE_CATEGORIES.includes(category);
+}
+
+/** True when the deadline was computed from a VehicleDocument (Step 2). */
+export function isDocumentDerivedDeadline(
+  deadline: Pick<VehicleDeadline, "sourceDocumentId">
+): boolean {
+  return Boolean(deadline.sourceDocumentId);
+}
+
+/** Categories allowed when creating a deadline manually (maintenance + custom). */
+export const MANUAL_DEADLINE_CATEGORIES = DEADLINE_CATEGORIES.filter(
+  (c) => !isDocumentDrivenDeadlineCategory(c.value)
+);
 
 export function maintenanceCategoryToDeadlineCategory(
   category: MaintenanceCategory
@@ -312,41 +332,65 @@ function enrichDeadline(
   };
 }
 
+/**
+ * Compliance deadlines are derived only from Vehicle Documents.
+ * Stored vehicle.deadlines[] entries for document-driven categories are ignored
+ * so they cannot duplicate document expiries.
+ */
 export function computeAdministrativeDeadlines(
   vehicle: Vehicle
 ): ComputedDeadline[] {
-  const fromDocuments = vehicle.documents
-    .filter(
-      (doc) =>
-        doc.expirationDate &&
-        ADMIN_DOC_CATEGORIES.includes(doc.category)
-    )
-    .map((doc) => {
-      const category = docToDeadlineCategory(doc.category)!;
-      return enrichDeadline(
-        {
-          id: `doc-${doc.id}`,
-          category,
-          label: getDocumentCategoryLabel(doc.category),
-          dueDate: doc.expirationDate,
-          targetMileage: null,
-          notes: "",
-          sourceMaintenanceId: null,
-          sourceDocumentId: doc.id,
-          createdAt: doc.createdAt,
-          updatedAt: doc.updatedAt,
-        },
-        vehicle,
-        true,
-        false
-      );
-    });
+  const complianceDocs = vehicle.documents.filter(
+    (doc) =>
+      Boolean(doc.expirationDate) && isComplianceDocumentCategory(doc.category)
+  );
 
-  const fromStored = vehicle.deadlines
-    .filter((d) => isAdministrativeCategory(d.category))
-    .map((d) => enrichDeadline(d, vehicle, true, true));
+  // One active deadline per compliance category (latest expiry wins if duplicates).
+  const byDeadlineCategory = new Map<
+    VehicleDeadlineCategory,
+    (typeof complianceDocs)[number]
+  >();
 
-  return [...fromDocuments, ...fromStored];
+  for (const doc of complianceDocs) {
+    const deadlineCategory = docToDeadlineCategory(doc.category);
+    if (!deadlineCategory || !doc.expirationDate) continue;
+
+    const existing = byDeadlineCategory.get(deadlineCategory);
+    if (!existing || !existing.expirationDate) {
+      byDeadlineCategory.set(deadlineCategory, doc);
+      continue;
+    }
+
+    if (doc.expirationDate > existing.expirationDate) {
+      byDeadlineCategory.set(deadlineCategory, doc);
+    } else if (
+      doc.expirationDate === existing.expirationDate &&
+      doc.updatedAt > existing.updatedAt
+    ) {
+      byDeadlineCategory.set(deadlineCategory, doc);
+    }
+  }
+
+  return Array.from(byDeadlineCategory.values()).map((doc) => {
+    const category = docToDeadlineCategory(doc.category)!;
+    return enrichDeadline(
+      {
+        id: `doc-${doc.id}`,
+        category,
+        label: getDocumentCategoryLabel(doc.category),
+        dueDate: doc.expirationDate,
+        targetMileage: null,
+        notes: doc.notes,
+        sourceMaintenanceId: null,
+        sourceDocumentId: doc.id,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+      },
+      vehicle,
+      true,
+      false
+    );
+  });
 }
 
 export function computeMaintenanceDeadlines(

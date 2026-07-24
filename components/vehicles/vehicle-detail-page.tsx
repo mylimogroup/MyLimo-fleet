@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { Vehicle, VehicleDocument, VehicleFormData } from "@/lib/types";
 import { getVehicleRepository } from "@/lib/vehicles/service";
 import { vehicleToFormData } from "@/lib/vehicles/repository";
@@ -29,22 +29,54 @@ const DETAIL_TABS = [
   { id: "history", label: "History" },
 ];
 
+const VALID_TAB_IDS = new Set(DETAIL_TABS.map((tab) => tab.id));
+
 interface VehicleDetailPageProps {
   vehicleId: string;
 }
 
 export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const repository = useMemo(() => getVehicleRepository(), []);
+
+  const tabFromUrl = searchParams.get("tab");
+  const documentIdFromUrl = searchParams.get("documentId");
 
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() =>
+    tabFromUrl && VALID_TAB_IDS.has(tabFromUrl) ? tabFromUrl : "overview"
+  );
   const [mileageOpen, setMileageOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [maintenanceRefreshKey, setMaintenanceRefreshKey] = useState(0);
 
   const loading = loadedId !== vehicleId;
+
+  useEffect(() => {
+    if (tabFromUrl && VALID_TAB_IDS.has(tabFromUrl)) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [tabFromUrl]);
+
+  const handleTabChange = (tabId: string) => {
+    setActiveTab(tabId);
+    const params = new URLSearchParams(searchParams.toString());
+    if (tabId === "overview") {
+      params.delete("tab");
+    } else {
+      params.set("tab", tabId);
+    }
+    if (tabId !== "documents") {
+      params.delete("documentId");
+    }
+    const query = params.toString();
+    router.replace(
+      query ? `/vehicles/${vehicleId}?${query}` : `/vehicles/${vehicleId}`,
+      { scroll: false }
+    );
+  };
 
   const refresh = async () => {
     const data = await repository.getById(vehicleId);
@@ -79,8 +111,11 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
   };
 
   const handleDocumentsUpdate = async (documents: VehicleDocument[]) => {
-    await repository.updateDocuments(vehicleId, documents);
-    await refresh();
+    const updated = await repository.updateDocuments(vehicleId, documents);
+    // Use the persisted vehicle immediately so document-derived deadlines
+    // recompute from the current expiry without relying on a second fetch.
+    setVehicle(updated);
+    setMaintenanceRefreshKey((key) => key + 1);
   };
 
   const handleDelete = async () => {
@@ -178,7 +213,11 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
 
       <div className="rounded-xl border border-border bg-card shadow-sm">
         <div className="px-5 pt-4">
-          <Tabs tabs={DETAIL_TABS} activeTab={activeTab} onChange={setActiveTab} />
+          <Tabs
+            tabs={DETAIL_TABS}
+            activeTab={activeTab}
+            onChange={handleTabChange}
+          />
         </div>
         <div className="p-5">
           {activeTab === "overview" && <OverviewTab vehicle={vehicle} />}
@@ -186,6 +225,7 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
             <DocumentsTab
               vehicle={vehicle}
               onUpdateDocuments={handleDocumentsUpdate}
+              highlightedDocumentId={documentIdFromUrl}
             />
           )}
           {activeTab === "maintenance" && (
