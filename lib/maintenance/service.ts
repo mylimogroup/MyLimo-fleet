@@ -1,5 +1,8 @@
 import { maintenanceRecords } from "@/lib/maintenance/data";
-import { computeMaintenanceAlerts } from "@/lib/maintenance/alerts";
+import {
+  computeMaintenanceAlerts,
+  isMaintenanceConcernDeadline,
+} from "@/lib/maintenance/alerts";
 import {
   formDataToRecord,
   recordToFormData,
@@ -16,29 +19,47 @@ import type {
 import { computeAllDeadlines } from "@/lib/vehicles/deadlines";
 import { isCurrentMonth } from "@/lib/maintenance/utils";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import { getVehicleStore, applyMaintenanceCompletion } from "@/lib/vehicles/service";
+import {
+  getVehicleStore,
+  applyMaintenanceCompletion,
+  applyMaintenanceDeadlineUpdate,
+  removeMaintenanceLinkedDeadlines,
+} from "@/lib/vehicles/service";
+import { assertValidMaintenanceForm } from "@/lib/maintenance/validation";
 
 let recordStore = [...maintenanceRecords];
 
+function resolveCurrentMileage(vehicleId: string): number | null {
+  return getVehicleStore().find((v) => v.id === vehicleId)?.currentMileage ?? null;
+}
+
+/**
+ * Maintenance KPIs count only non-document deadlines
+ * (maintenance-derived + manual maintenance concerns).
+ */
 function computeKPIs(records: MaintenanceRecord[]): MaintenanceKPIs {
   const vehicles = getVehicleStore();
-  const allDeadlines = vehicles.flatMap((v) => computeAllDeadlines(v));
+  const maintenanceDeadlines = vehicles.flatMap((v) =>
+    computeAllDeadlines(v).filter(isMaintenanceConcernDeadline)
+  );
 
   const vehicleIdsWithUrgent = new Set<string>();
   for (const vehicle of vehicles) {
-    const deadlines = computeAllDeadlines(vehicle);
-    if (deadlines.some((d) => d.urgency === "overdue" || d.urgency === "urgent")) {
+    const deadlines = computeAllDeadlines(vehicle).filter(
+      isMaintenanceConcernDeadline
+    );
+    if (
+      deadlines.some((d) => d.urgency === "overdue" || d.urgency === "urgent")
+    ) {
       vehicleIdsWithUrgent.add(vehicle.id);
     }
   }
 
-  const upcomingMaintenance = allDeadlines.filter(
-    (d) =>
-      !d.isAdministrative &&
-      (d.urgency === "approaching" || d.urgency === "urgent")
+  const upcomingMaintenance = maintenanceDeadlines.filter(
+    (d) => d.urgency === "approaching" || d.urgency === "urgent"
   ).length;
 
-  const overdueDeadlines = allDeadlines.filter(
+  const overdueDeadlines = maintenanceDeadlines.filter(
     (d) => d.urgency === "overdue"
   ).length;
 
@@ -74,8 +95,11 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
   }
 
   async create(data: MaintenanceFormData): Promise<MaintenanceRecord> {
-    const record = formDataToRecord(data);
-    const deadlineIds = applyMaintenanceCompletion(record, data);
+    const validated = assertValidMaintenanceForm(data, {
+      currentMileage: resolveCurrentMileage(data.vehicleId),
+    });
+    const record = formDataToRecord(validated);
+    const deadlineIds = applyMaintenanceCompletion(record, validated);
     record.generatedDeadlineIds = deadlineIds;
     recordStore = [record, ...recordStore];
     return record;
@@ -89,18 +113,36 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
     if (index === -1) throw new Error(`Maintenance record ${id} not found`);
 
     const existing = recordStore[index];
-    const merged = formDataToRecord(
+    const formData = assertValidMaintenanceForm(
       { ...recordToFormData(existing), ...data },
-      id
+      {
+        currentMileage: resolveCurrentMileage(
+          data.vehicleId ?? existing.vehicleId
+        ),
+      }
     );
+    const merged = formDataToRecord(formData, id);
     merged.createdAt = existing.createdAt;
     merged.updatedAt = new Date().toISOString();
     merged.generatedDeadlineIds = existing.generatedDeadlineIds;
+
+    // If the record moves vehicles, detach deadlines from the previous vehicle first.
+    if (existing.vehicleId !== merged.vehicleId) {
+      removeMaintenanceLinkedDeadlines(existing);
+      merged.generatedDeadlineIds = [];
+    }
+
+    const deadlineIds = applyMaintenanceDeadlineUpdate(merged, formData);
+    merged.generatedDeadlineIds = deadlineIds;
     recordStore[index] = merged;
     return merged;
   }
 
   async delete(id: string): Promise<void> {
+    const existing = recordStore.find((r) => r.id === id);
+    if (existing) {
+      removeMaintenanceLinkedDeadlines(existing);
+    }
     recordStore = recordStore.filter((r) => r.id !== id);
   }
 }

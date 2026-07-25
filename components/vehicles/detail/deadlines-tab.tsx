@@ -7,7 +7,9 @@ import {
   createEmptyDeadlineForm,
   createMaintenanceFormFromDeadline,
   deadlineToFormData,
+  getDeadlineSourceKind,
 } from "@/lib/vehicles/deadlines";
+import { getMaintenanceDeadlineDisplayLabel } from "@/lib/maintenance/display";
 import { getVehicleRepository } from "@/lib/vehicles/service";
 import { getMaintenanceRepository } from "@/lib/maintenance/service";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
   };
 
   const handleEdit = (row: (typeof deadlines)[0]) => {
+    if (getDeadlineSourceKind(row) !== "manual" || !row.isEditable) return;
     const stored = vehicle.deadlines.find((d) => d.id === row.id);
     if (!stored) return;
     setEditingId(row.id);
@@ -58,6 +61,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
   };
 
   const handleDelete = async (row: (typeof deadlines)[0]) => {
+    if (getDeadlineSourceKind(row) !== "manual" || !row.isEditable) return;
     await repository.deleteDeadline(vehicle.id, row.id);
     onRefresh();
   };
@@ -79,7 +83,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
     );
     if (!form) return;
     setCompletingId(row.id);
-    setCompletingLabel(row.label);
+    setCompletingLabel(getMaintenanceDeadlineDisplayLabel(row));
     setCompleteFormData(form);
     setCompleteOpen(true);
   };
@@ -95,7 +99,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
     <div className="space-y-4">
       <div className="flex justify-end">
         <Button size="sm" onClick={handleAdd}>
-          Add Deadline
+          Aggiungi scadenza
         </Button>
       </div>
 
@@ -140,7 +144,7 @@ export function DeadlinesTab({ vehicle, onRefresh }: DeadlinesTabProps) {
           defaultVehicleId={vehicle.id}
           lockVehicle
           lockCategory
-          completeLabel={`Complete ${completingLabel}`}
+          completeLabel={`Completa ${completingLabel}`}
         />
       )}
     </div>
