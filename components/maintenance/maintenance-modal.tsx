@@ -1,12 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { MaintenanceFormData, TireType } from "@/lib/types";
+import type {
+  MaintenanceFormData,
+  MaintenanceStatus,
+  MaintenanceTriggerType,
+  TireType,
+} from "@/lib/types";
 import {
   MAINTENANCE_CATEGORIES,
+  MAINTENANCE_STATUS_LABELS,
   TIRE_ROTATION_INTERVALS,
 } from "@/lib/maintenance/constants";
+import { getRecurrenceTriggerType } from "@/lib/maintenance/domain";
+import { maintenanceValidationField } from "@/lib/maintenance/display";
 import { createEmptyMaintenanceForm } from "@/lib/maintenance/repository";
+import {
+  MaintenanceValidationError,
+  validateMaintenanceForm,
+} from "@/lib/maintenance/validation";
 import { getVehicleRepository } from "@/lib/vehicles/service";
 import { Button } from "@/components/ui/button";
 import { FileUpload } from "@/components/ui/file-upload";
@@ -18,7 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 interface MaintenanceModalProps {
   open: boolean;
   onClose: () => void;
-  onSave: (data: MaintenanceFormData) => void;
+  onSave: (data: MaintenanceFormData) => void | Promise<void>;
   initialData?: MaintenanceFormData;
   mode?: "create" | "edit" | "complete";
   defaultVehicleId?: string;
@@ -35,6 +47,38 @@ function emptyTireDetails() {
     size: "",
     installationDate: new Date().toISOString().split("T")[0],
     installationMileage: 0,
+  };
+}
+
+function applyRecurrenceTrigger(
+  current: MaintenanceFormData["recurrence"],
+  trigger: MaintenanceTriggerType
+): MaintenanceFormData["recurrence"] {
+  if (trigger === "none") {
+    return {
+      enabled: false,
+      repeatEveryKm: null,
+      repeatEveryMonths: null,
+    };
+  }
+  if (trigger === "date") {
+    return {
+      enabled: true,
+      repeatEveryKm: null,
+      repeatEveryMonths: current.repeatEveryMonths || 12,
+    };
+  }
+  if (trigger === "mileage") {
+    return {
+      enabled: true,
+      repeatEveryKm: current.repeatEveryKm || 15000,
+      repeatEveryMonths: null,
+    };
+  }
+  return {
+    enabled: true,
+    repeatEveryKm: current.repeatEveryKm || 15000,
+    repeatEveryMonths: current.repeatEveryMonths || 12,
   };
 }
 
@@ -60,6 +104,8 @@ export function MaintenanceModal({
     { value: string; label: string; mileage: number }[]
   >([]);
   const [customRotationKm, setCustomRotationKm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     getVehicleRepository()
@@ -76,33 +122,63 @@ export function MaintenanceModal({
   }, []);
 
   const handleChange = (partial: Partial<MaintenanceFormData>) => {
+    setError(null);
     setFormData((prev) => ({ ...prev, ...partial }));
   };
 
-  const handleSave = () => {
-    if (!formData.vehicleId || !formData.description.trim()) return;
-    onSave(formData);
-    setFormData(createEmptyMaintenanceForm());
-    onClose();
+  const selectedVehicle = vehicles.find((v) => v.value === formData.vehicleId);
+  const isTireReplacement = formData.category === "tire_replacement";
+  const recurrenceTrigger = getRecurrenceTriggerType(formData.recurrence);
+  const field = error ? maintenanceValidationField(error) : null;
+
+  const handleSave = async () => {
+    if (saving) return;
+
+    const validationError = validateMaintenanceForm(formData, {
+      currentMileage: selectedVehicle?.mileage ?? null,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(formData);
+      setFormData(createEmptyMaintenanceForm());
+      setError(null);
+      onClose();
+    } catch (err) {
+      const message =
+        err instanceof MaintenanceValidationError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Impossibile salvare la manutenzione.";
+      setError(message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleClose = () => {
+    if (saving) return;
     setFormData(initialData ?? createEmptyMaintenanceForm());
+    setError(null);
     onClose();
   };
 
-  const isTireReplacement = formData.category === "tire_replacement";
-  const selectedVehicle = vehicles.find((v) => v.value === formData.vehicleId);
   const modalTitle =
     mode === "complete"
-      ? completeLabel ?? "Complete Maintenance"
+      ? completeLabel ?? "Completa manutenzione"
       : mode === "create"
-        ? "Log Maintenance"
-        : "Edit Maintenance Record";
+        ? "Aggiungi manutenzione"
+        : "Modifica manutenzione";
   const modalSubtitle =
     mode === "complete"
-      ? "Log the completed operation and schedule the next deadline if needed"
-      : "Record a completed workshop or mechanical operation";
+      ? "Registra l'intervento e pianifica la prossima scadenza se necessario"
+      : "Registra un intervento di officina o manutenzione meccanica";
 
   return (
     <Modal
@@ -113,15 +189,17 @@ export function MaintenanceModal({
       size="xl"
       footer={
         <>
-          <Button variant="secondary" onClick={handleClose}>
-            Cancel
+          <Button variant="secondary" onClick={handleClose} disabled={saving}>
+            Annulla
           </Button>
-          <Button onClick={handleSave}>
-            {mode === "complete"
-              ? "Complete & Schedule"
-              : mode === "create"
-                ? "Save Record"
-                : "Save Changes"}
+          <Button onClick={handleSave} disabled={saving}>
+            {saving
+              ? "Salvataggio…"
+              : mode === "complete"
+                ? "Completa e pianifica"
+                : mode === "create"
+                  ? "Salva manutenzione"
+                  : "Salva modifiche"}
           </Button>
         </>
       }
@@ -129,7 +207,7 @@ export function MaintenanceModal({
       <div className="space-y-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
-            label="Vehicle"
+            label="Veicolo"
             value={formData.vehicleId}
             onChange={(e) => {
               const vehicle = vehicles.find((v) => v.value === e.target.value);
@@ -138,15 +216,16 @@ export function MaintenanceModal({
                 mileage: vehicle?.mileage ?? formData.mileage,
               });
             }}
-            disabled={lockVehicle}
+            disabled={lockVehicle || saving}
             options={[
-              { value: "", label: "Select vehicle..." },
+              { value: "", label: "Seleziona veicolo…" },
               ...vehicles.map((v) => ({ value: v.value, label: v.label })),
             ]}
             className="sm:col-span-2"
+            error={field === "vehicleId" ? error ?? undefined : undefined}
           />
           <Select
-            label="Maintenance Type"
+            label="Tipo intervento"
             value={formData.category}
             onChange={(e) => {
               const category = e.target
@@ -159,22 +238,25 @@ export function MaintenanceModal({
                     : null,
               });
             }}
-            disabled={lockCategory}
+            disabled={lockCategory || saving}
             options={MAINTENANCE_CATEGORIES.map((c) => ({
               value: c.value,
               label: c.label,
             }))}
             className="sm:col-span-2"
+            error={field === "category" ? error ?? undefined : undefined}
           />
           <Input
-            label="Date"
+            label="Data intervento"
             type="date"
             value={formData.completedDate}
             onChange={(e) => handleChange({ completedDate: e.target.value })}
+            disabled={saving}
+            error={field === "completedDate" ? error ?? undefined : undefined}
           />
           <div>
             <Input
-              label="Mileage"
+              label="Chilometraggio"
               type="number"
               value={formData.mileage}
               onChange={(e) =>
@@ -183,38 +265,63 @@ export function MaintenanceModal({
                 })
               }
               min={0}
+              disabled={saving}
+              error={field === "mileage" ? error ?? undefined : undefined}
             />
             {selectedVehicle && (
               <p className="mt-1 text-xs text-muted">
-                Current: {selectedVehicle.mileage.toLocaleString("it-IT")} km
+                Attuale: {selectedVehicle.mileage.toLocaleString("it-IT")} km
               </p>
             )}
           </div>
           <Input
-            label="Workshop"
+            label="Officina / Fornitore"
             value={formData.workshop}
             onChange={(e) => handleChange({ workshop: e.target.value })}
+            disabled={saving}
+          />
+          <Select
+            label="Stato"
+            value={formData.status}
+            onChange={(e) => {
+              const status = e.target.value as MaintenanceStatus;
+              if (status === "cancelled") {
+                handleChange({
+                  status,
+                  recurrence: {
+                    enabled: false,
+                    repeatEveryKm: null,
+                    repeatEveryMonths: null,
+                  },
+                  tireRotationReminder: {
+                    enabled: false,
+                    intervalKm: formData.tireRotationReminder.intervalKm,
+                  },
+                });
+              } else {
+                handleChange({ status });
+              }
+            }}
+            disabled={saving}
+            options={(
+              Object.entries(MAINTENANCE_STATUS_LABELS) as [
+                MaintenanceStatus,
+                string,
+              ][]
+            ).map(([value, label]) => ({ value, label }))}
+            error={field === "status" ? error ?? undefined : undefined}
           />
           <Input
-            label="Description"
+            label="Descrizione"
             value={formData.description}
             onChange={(e) => handleChange({ description: e.target.value })}
             className="sm:col-span-2"
             required
+            disabled={saving}
+            error={field === "description" ? error ?? undefined : undefined}
           />
           <Input
-            label="Labor Cost (€)"
-            type="number"
-            value={formData.labourCost}
-            onChange={(e) =>
-              handleChange({
-                labourCost: e.target.value ? Number(e.target.value) : "",
-              })
-            }
-            min={0}
-          />
-          <Input
-            label="Total Cost (€)"
+            label="Costo (€)"
             type="number"
             value={formData.totalCost}
             onChange={(e) =>
@@ -223,15 +330,32 @@ export function MaintenanceModal({
               })
             }
             min={0}
+            step="0.01"
+            disabled={saving}
+            error={field === "totalCost" ? error ?? undefined : undefined}
+          />
+          <Input
+            label="Di cui manodopera (€)"
+            type="number"
+            value={formData.labourCost}
+            onChange={(e) =>
+              handleChange({
+                labourCost: e.target.value ? Number(e.target.value) : "",
+              })
+            }
+            min={0}
+            step="0.01"
+            disabled={saving}
+            error={field === "labourCost" ? error ?? undefined : undefined}
           />
         </div>
 
         {isTireReplacement && (
-          <div className="rounded-xl border border-border bg-background/50 p-4 space-y-4">
-            <p className="text-sm font-semibold">Tire Details</p>
+          <div className="space-y-4 rounded-xl border border-border bg-background/50 p-4">
+            <p className="text-sm font-semibold">Dettagli pneumatici</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
-                label="Tire Type"
+                label="Tipo pneumatico"
                 value={formData.tireDetails?.tireType ?? "all_season"}
                 onChange={(e) =>
                   handleChange({
@@ -241,14 +365,15 @@ export function MaintenanceModal({
                     },
                   })
                 }
+                disabled={saving}
                 options={[
-                  { value: "summer", label: "Summer" },
-                  { value: "winter", label: "Winter" },
-                  { value: "all_season", label: "All Season" },
+                  { value: "summer", label: "Estivi" },
+                  { value: "winter", label: "Invernali" },
+                  { value: "all_season", label: "Quattro stagioni" },
                 ]}
               />
               <Input
-                label="Brand"
+                label="Marca"
                 value={formData.tireDetails?.brand ?? ""}
                 onChange={(e) =>
                   handleChange({
@@ -258,9 +383,10 @@ export function MaintenanceModal({
                     },
                   })
                 }
+                disabled={saving}
               />
               <Input
-                label="Model"
+                label="Modello"
                 value={formData.tireDetails?.model ?? ""}
                 onChange={(e) =>
                   handleChange({
@@ -270,9 +396,10 @@ export function MaintenanceModal({
                     },
                   })
                 }
+                disabled={saving}
               />
               <Input
-                label="Size"
+                label="Misura"
                 value={formData.tireDetails?.size ?? ""}
                 onChange={(e) =>
                   handleChange({
@@ -282,10 +409,11 @@ export function MaintenanceModal({
                     },
                   })
                 }
-                placeholder="e.g. 245/45 R19"
+                placeholder="es. 245/45 R19"
+                disabled={saving}
               />
               <Input
-                label="Installation Date"
+                label="Data installazione"
                 type="date"
                 value={formData.tireDetails?.installationDate ?? ""}
                 onChange={(e) =>
@@ -296,9 +424,10 @@ export function MaintenanceModal({
                     },
                   })
                 }
+                disabled={saving}
               />
               <Input
-                label="Installation Mileage"
+                label="Km installazione"
                 type="number"
                 value={formData.tireDetails?.installationMileage ?? ""}
                 onChange={(e) =>
@@ -311,154 +440,176 @@ export function MaintenanceModal({
                   })
                 }
                 min={0}
+                disabled={saving}
               />
             </div>
 
-            <div className="space-y-3 border-t border-border pt-4">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={formData.tireRotationReminder.enabled}
-                  onChange={(e) =>
-                    handleChange({
-                      tireRotationReminder: {
-                        ...formData.tireRotationReminder,
-                        enabled: e.target.checked,
-                      },
-                    })
-                  }
-                  className="rounded border-border"
-                />
-                Create tire rotation reminder?
-              </label>
-              {formData.tireRotationReminder.enabled && (
-                <div className="flex flex-wrap gap-2">
-                  {TIRE_ROTATION_INTERVALS.map((interval) => (
+            {formData.status !== "cancelled" && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={formData.tireRotationReminder.enabled}
+                    onChange={(e) =>
+                      handleChange({
+                        tireRotationReminder: {
+                          ...formData.tireRotationReminder,
+                          enabled: e.target.checked,
+                        },
+                      })
+                    }
+                    className="rounded border-border"
+                    disabled={saving}
+                  />
+                  Pianifica inversione pneumatici?
+                </label>
+                {formData.tireRotationReminder.enabled && (
+                  <div className="flex flex-wrap gap-2">
+                    {TIRE_ROTATION_INTERVALS.map((interval) => (
+                      <button
+                        key={interval.value}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          setCustomRotationKm(false);
+                          handleChange({
+                            tireRotationReminder: {
+                              enabled: true,
+                              intervalKm: interval.value,
+                            },
+                          });
+                        }}
+                        className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                          !customRotationKm &&
+                          formData.tireRotationReminder.intervalKm ===
+                            interval.value
+                            ? "border-accent bg-accent/10 font-medium"
+                            : "border-border hover:border-accent/50"
+                        }`}
+                      >
+                        {interval.label}
+                      </button>
+                    ))}
                     <button
-                      key={interval.value}
                       type="button"
-                      onClick={() => {
-                        setCustomRotationKm(false);
-                        handleChange({
-                          tireRotationReminder: {
-                            enabled: true,
-                            intervalKm: interval.value,
-                          },
-                        });
-                      }}
+                      disabled={saving}
+                      onClick={() => setCustomRotationKm(true)}
                       className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-                        !customRotationKm &&
-                        formData.tireRotationReminder.intervalKm ===
-                          interval.value
+                        customRotationKm
                           ? "border-accent bg-accent/10 font-medium"
                           : "border-border hover:border-accent/50"
                       }`}
                     >
-                      {interval.label}
+                      Personalizzato
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setCustomRotationKm(true)}
-                    className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-                      customRotationKm
-                        ? "border-accent bg-accent/10 font-medium"
-                        : "border-border hover:border-accent/50"
-                    }`}
-                  >
-                    Custom
-                  </button>
-                  {customRotationKm && (
-                    <Input
-                      type="number"
-                      value={formData.tireRotationReminder.intervalKm}
-                      onChange={(e) =>
-                        handleChange({
-                          tireRotationReminder: {
-                            enabled: true,
-                            intervalKm: Number(e.target.value) || 10000,
-                          },
-                        })
-                      }
-                      min={1000}
-                      className="w-32"
-                      aria-label="Custom rotation interval km"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {!isTireReplacement && (
-          <div className="rounded-xl border border-border bg-background/50 p-4 space-y-4">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={formData.recurrence.enabled}
-                onChange={(e) =>
-                  handleChange({
-                    recurrence: {
-                      ...formData.recurrence,
-                      enabled: e.target.checked,
-                    },
-                  })
-                }
-                className="rounded border-border"
-              />
-              Repeat this maintenance?
-            </label>
-            {formData.recurrence.enabled && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Repeat every (km)"
-                  type="number"
-                  value={formData.recurrence.repeatEveryKm ?? ""}
-                  onChange={(e) =>
-                    handleChange({
-                      recurrence: {
-                        ...formData.recurrence,
-                        repeatEveryKm: e.target.value
-                          ? Number(e.target.value)
-                          : null,
-                      },
-                    })
-                  }
-                  min={1000}
-                  placeholder="e.g. 15000"
-                />
-                <Input
-                  label="Repeat every (months)"
-                  type="number"
-                  value={formData.recurrence.repeatEveryMonths ?? ""}
-                  onChange={(e) =>
-                    handleChange({
-                      recurrence: {
-                        ...formData.recurrence,
-                        repeatEveryMonths: e.target.value
-                          ? Number(e.target.value)
-                          : null,
-                      },
-                    })
-                  }
-                  min={1}
-                  placeholder="e.g. 12"
-                />
+                    {customRotationKm && (
+                      <Input
+                        type="number"
+                        value={formData.tireRotationReminder.intervalKm}
+                        onChange={(e) =>
+                          handleChange({
+                            tireRotationReminder: {
+                              enabled: true,
+                              intervalKm: Number(e.target.value) || 10000,
+                            },
+                          })
+                        }
+                        min={1000}
+                        className="w-32"
+                        aria-label="Intervallo inversione personalizzato"
+                        disabled={saving}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
 
+        {!isTireReplacement && formData.status !== "cancelled" && (
+          <div className="space-y-4 rounded-xl border border-border bg-background/50 p-4">
+            <Select
+              label="Ricorrenza"
+              value={recurrenceTrigger}
+              onChange={(e) =>
+                handleChange({
+                  recurrence: applyRecurrenceTrigger(
+                    formData.recurrence,
+                    e.target.value as MaintenanceTriggerType
+                  ),
+                })
+              }
+              disabled={saving}
+              options={[
+                { value: "none", label: "Nessuna" },
+                { value: "date", label: "Data" },
+                { value: "mileage", label: "Chilometraggio" },
+                { value: "both", label: "Data + chilometraggio" },
+              ]}
+              error={field === "recurrence" ? error ?? undefined : undefined}
+            />
+            {(recurrenceTrigger === "date" ||
+              recurrenceTrigger === "both") && (
+              <Input
+                label="Intervallo (mesi)"
+                type="number"
+                value={formData.recurrence.repeatEveryMonths ?? ""}
+                onChange={(e) =>
+                  handleChange({
+                    recurrence: {
+                      ...formData.recurrence,
+                      enabled: true,
+                      repeatEveryMonths: e.target.value
+                        ? Number(e.target.value)
+                        : null,
+                    },
+                  })
+                }
+                min={1}
+                placeholder="es. 12"
+                disabled={saving}
+              />
+            )}
+            {(recurrenceTrigger === "mileage" ||
+              recurrenceTrigger === "both") && (
+              <Input
+                label="Intervallo km"
+                type="number"
+                value={formData.recurrence.repeatEveryKm ?? ""}
+                onChange={(e) =>
+                  handleChange({
+                    recurrence: {
+                      ...formData.recurrence,
+                      enabled: true,
+                      repeatEveryKm: e.target.value
+                        ? Number(e.target.value)
+                        : null,
+                    },
+                  })
+                }
+                min={1}
+                placeholder="es. 15000"
+                disabled={saving}
+              />
+            )}
+            <p className="text-xs text-muted">
+              La prossima scadenza viene calcolata automaticamente dagli
+              intervalli di ricorrenza.
+            </p>
+          </div>
+        )}
+
         <Textarea
-          label="Notes"
+          label="Note"
           value={formData.notes}
           onChange={(e) => handleChange({ notes: e.target.value })}
-          placeholder="Additional details, follow-up actions..."
+          placeholder="Dettagli aggiuntivi, azioni di follow-up…"
+          disabled={saving}
         />
 
         <FileUpload
-          label="Invoice PDF"
+          label="Fattura PDF"
           accept=".pdf,application/pdf"
           onFilesSelected={(files) => {
             const file = files[0];
@@ -469,11 +620,17 @@ export function MaintenanceModal({
               });
             }
           }}
-          hint="PDF only"
+          hint="Solo PDF"
         />
         {formData.invoicePdfName && (
           <p className="text-sm text-muted">
-            Attached: {formData.invoicePdfName}
+            Allegato: {formData.invoicePdfName}
+          </p>
+        )}
+
+        {error && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
           </p>
         )}
       </div>

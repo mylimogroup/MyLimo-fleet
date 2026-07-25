@@ -423,6 +423,15 @@ export type MaintenanceCategory =
   | "bodywork"
   | "other";
 
+/** Lifecycle of a logged workshop operation (Phase 2). */
+export type MaintenanceStatus = "completed" | "cancelled";
+
+/**
+ * How the next service is scheduled from recurrence.
+ * Mirrors deadline trigger semantics (date / mileage / both).
+ */
+export type MaintenanceTriggerType = DeadlineTriggerType | "none";
+
 export type TireType = "summer" | "winter" | "all_season";
 
 export interface TireDetails {
@@ -436,7 +445,9 @@ export interface TireDetails {
 
 export interface MaintenanceRecurrence {
   enabled: boolean;
+  /** Mileage interval for next due (null = date-only or disabled). */
   repeatEveryKm: number | null;
+  /** Month interval for next due (null = mileage-only or disabled). */
   repeatEveryMonths: number | null;
 }
 
@@ -449,9 +460,14 @@ export interface MaintenanceRecord {
   id: string;
   vehicleId: string;
   category: MaintenanceCategory;
+  /** completed = performed work; cancelled = voided log (no open schedule). */
+  status: MaintenanceStatus;
   description: string;
+  /** Workshop / provider. */
   workshop: string;
+  /** Date the maintenance was performed (ISO date YYYY-MM-DD). */
   completedDate: string;
+  /** Odometer at service. */
   mileage: number;
   labourCost: number;
   totalCost: number;
@@ -459,12 +475,21 @@ export interface MaintenanceRecord {
   invoicePdfUrl: string | null;
   invoicePdfName: string | null;
   tireDetails: TireDetails | null;
+  /** Snapshot of recurrence chosen when logging (drives next deadline). */
   recurrence: MaintenanceRecurrence | null;
+  /**
+   * IDs of VehicleDeadline rows created from this record.
+   * Used for reliable maintenance ↔ deadline synchronization (Step 2+).
+   */
   generatedDeadlineIds: string[];
   createdAt: string;
   updatedAt: string;
 }
 
+/**
+ * Fleet list row: performed work + resolved next-due from open deadlines
+ * (next due is derived, not stored twice on the record).
+ */
 export interface MaintenanceListItem {
   id: string;
   vehicleId: string;
@@ -472,16 +497,23 @@ export interface MaintenanceListItem {
   vehicleModel: string;
   licensePlate: string;
   category: MaintenanceCategory;
+  status: MaintenanceStatus;
   workshop: string;
   completedDate: string;
   mileage: number;
   labourCost: number;
   totalCost: number;
+  /** Open follow-up deadline id, if any. */
+  openDeadlineId: string | null;
+  nextDueDate: string | null;
+  nextDueMileage: number | null;
+  triggerType: MaintenanceTriggerType;
 }
 
 export interface MaintenanceFormData {
   vehicleId: string;
   category: MaintenanceCategory;
+  status: MaintenanceStatus;
   description: string;
   workshop: string;
   completedDate: string;

@@ -8,13 +8,15 @@ import {
 } from "@/lib/vehicles/repository";
 import { getDocumentCategoryLabel } from "@/lib/vehicles/documents";
 import {
-  buildDeadlinesFromMaintenance,
   formDataToDeadline,
   isDocumentDrivenDeadlineCategory,
-  maintenanceCategoryToDeadlineCategory,
+  isMaintenanceDerivedDeadline,
   maintenanceHistoryType,
-  mergeVehicleDeadlines,
 } from "@/lib/vehicles/deadlines";
+import {
+  removeDeadlinesForMaintenanceRecord,
+  synchronizeMaintenanceDeadlines,
+} from "@/lib/maintenance/sync";
 import {
   addCostToList,
   deleteCostFromList,
@@ -40,6 +42,9 @@ export function getVehicleStore(): Vehicle[] {
   return vehicleStore;
 }
 
+/**
+ * CREATE / complete: write history, optionally bump mileage, sync deadlines.
+ */
 export function applyMaintenanceCompletion(
   record: MaintenanceRecord,
   formData: MaintenanceFormData
@@ -48,14 +53,10 @@ export function applyMaintenanceCompletion(
   if (index === -1) return [];
 
   const vehicle = vehicleStore[index];
-  const newDeadlines = buildDeadlinesFromMaintenance(formData, record.id);
-  const completedCategory = maintenanceCategoryToDeadlineCategory(
-    record.category
-  );
-  const updatedDeadlines = mergeVehicleDeadlines(
+  const { deadlines, generatedDeadlineIds } = synchronizeMaintenanceDeadlines(
     vehicle.deadlines,
-    newDeadlines,
-    completedCategory
+    record,
+    formData
   );
 
   const now = new Date().toISOString();
@@ -68,7 +69,7 @@ export function applyMaintenanceCompletion(
       updatedMileage > vehicle.currentMileage
         ? record.completedDate
         : vehicle.lastMileageUpdateDate,
-    deadlines: updatedDeadlines,
+    deadlines,
     updatedAt: now,
     history: [
       {
@@ -81,7 +82,59 @@ export function applyMaintenanceCompletion(
     ],
   };
 
-  return newDeadlines.map((d) => d.id);
+  return generatedDeadlineIds;
+}
+
+/**
+ * EDIT: update only maintenance-generated deadlines for this record.
+ * Does not rewrite vehicle history or force mileage bumps.
+ */
+export function applyMaintenanceDeadlineUpdate(
+  record: MaintenanceRecord,
+  formData: MaintenanceFormData
+): string[] {
+  const index = vehicleStore.findIndex((v) => v.id === record.vehicleId);
+  if (index === -1) return [];
+
+  const vehicle = vehicleStore[index];
+  const { deadlines, generatedDeadlineIds } = synchronizeMaintenanceDeadlines(
+    vehicle.deadlines,
+    {
+      id: record.id,
+      generatedDeadlineIds: record.generatedDeadlineIds,
+      status: formData.status ?? record.status,
+    },
+    formData
+  );
+
+  vehicleStore[index] = {
+    ...vehicle,
+    deadlines,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return generatedDeadlineIds;
+}
+
+/**
+ * DELETE: remove only deadlines linked to this maintenance record.
+ */
+export function removeMaintenanceLinkedDeadlines(
+  record: Pick<MaintenanceRecord, "id" | "vehicleId" | "generatedDeadlineIds">
+): void {
+  const index = vehicleStore.findIndex((v) => v.id === record.vehicleId);
+  if (index === -1) return;
+
+  const vehicle = vehicleStore[index];
+  vehicleStore[index] = {
+    ...vehicle,
+    deadlines: removeDeadlinesForMaintenanceRecord(
+      vehicle.deadlines,
+      record.id,
+      record.generatedDeadlineIds
+    ),
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 function applyFilters(
@@ -338,6 +391,12 @@ export class MockVehicleRepository implements VehicleRepository {
       );
     }
 
+    if (isMaintenanceDerivedDeadline(existing)) {
+      throw new Error(
+        "Maintenance-derived deadlines must be completed or edited through the maintenance record, not as manual deadlines"
+      );
+    }
+
     const now = new Date().toISOString();
     const updated = formDataToDeadline(data, deadlineId);
     updated.createdAt = existing.createdAt;
@@ -374,6 +433,21 @@ export class MockVehicleRepository implements VehicleRepository {
     const vehicle = vehicleStore[index];
     const removed = vehicle.deadlines.find((d) => d.id === deadlineId);
     if (!removed) throw new Error(`Deadline ${deadlineId} not found`);
+
+    if (
+      isDocumentDrivenDeadlineCategory(removed.category) ||
+      Boolean(removed.sourceDocumentId)
+    ) {
+      throw new Error(
+        "Compliance deadlines are managed from vehicle documents and cannot be deleted as manual deadlines"
+      );
+    }
+
+    if (isMaintenanceDerivedDeadline(removed)) {
+      throw new Error(
+        "Maintenance-derived deadlines must be removed by deleting or updating the linked maintenance record"
+      );
+    }
 
     const now = new Date().toISOString();
     vehicleStore[index] = {

@@ -284,6 +284,18 @@ export const vehicles: Vehicle[] = [
         createdAt: "2026-01-05T09:00:00Z",
         updatedAt: "2026-01-05T09:00:00Z",
       },
+      {
+        id: "dl-011",
+        category: "custom",
+        label: "Climatizzazione",
+        dueDate: "2026-08-10",
+        targetMileage: null,
+        notes: "",
+        sourceMaintenanceId: "m-016",
+        sourceDocumentId: null,
+        createdAt: "2025-08-10T09:00:00Z",
+        updatedAt: "2025-08-10T09:00:00Z",
+      },
     ],
     history: [
       {
@@ -516,10 +528,10 @@ export const vehicles: Vehicle[] = [
     deadlines: [
       {
         id: "dl-004",
-        category: "tire_replacement",
-        label: "Tire Replacement",
-        dueDate: null,
-        targetMileage: 115600,
+        category: "scheduled_service",
+        label: "Tagliando",
+        dueDate: "2027-03-22",
+        targetMileage: 107800,
         notes: "",
         sourceMaintenanceId: "m-010",
         sourceDocumentId: null,

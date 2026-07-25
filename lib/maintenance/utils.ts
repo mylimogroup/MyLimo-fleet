@@ -37,6 +37,18 @@ export function getCategoryLabel(category: MaintenanceCategory): string {
   return categoryLabels[category] ?? category;
 }
 
+/** Deep link to a vehicle Maintenance tab, optionally focusing one record. */
+export function getVehicleMaintenanceDeepLink(
+  vehicleId: string,
+  maintenanceId?: string | null
+): string {
+  const params = new URLSearchParams({ tab: "maintenance" });
+  if (maintenanceId) {
+    params.set("maintenanceId", maintenanceId);
+  }
+  return `/vehicles/${vehicleId}?${params.toString()}`;
+}
+
 export function isCurrentMonth(dateStr: string): boolean {
   const date = new Date(dateStr);
   const now = new Date();

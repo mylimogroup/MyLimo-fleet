@@ -23,8 +23,8 @@ import { VehicleModal } from "@/components/vehicles/vehicle-modal";
 const DETAIL_TABS = [
   { id: "overview", label: "Overview" },
   { id: "documents", label: "Documents" },
-  { id: "maintenance", label: "Maintenance" },
-  { id: "deadlines", label: "Deadlines" },
+  { id: "maintenance", label: "Manutenzione" },
+  { id: "deadlines", label: "Scadenze" },
   { id: "costs", label: "Costs" },
   { id: "history", label: "History" },
 ];
@@ -42,6 +42,7 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
 
   const tabFromUrl = searchParams.get("tab");
   const documentIdFromUrl = searchParams.get("documentId");
+  const maintenanceIdFromUrl = searchParams.get("maintenanceId");
 
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
@@ -70,6 +71,9 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
     }
     if (tabId !== "documents") {
       params.delete("documentId");
+    }
+    if (tabId !== "maintenance") {
+      params.delete("maintenanceId");
     }
     const query = params.toString();
     router.replace(
@@ -233,6 +237,8 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
               vehicleId={vehicleId}
               vehicle={vehicle}
               refreshKey={maintenanceRefreshKey}
+              onVehicleRefresh={refresh}
+              highlightedMaintenanceId={maintenanceIdFromUrl}
             />
           )}
           {activeTab === "deadlines" && (

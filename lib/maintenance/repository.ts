@@ -1,9 +1,15 @@
-import { vehicles } from "@/lib/vehicles/data";
+import { getVehicleStore } from "@/lib/vehicles/service";
 import type {
   MaintenanceFormData,
   MaintenanceListItem,
   MaintenanceRecord,
+  MaintenanceStatus,
 } from "@/lib/types";
+import {
+  getRecurrenceTriggerType,
+  resolveNextDueFromDeadline,
+  resolveOpenMaintenanceDeadline,
+} from "@/lib/maintenance/domain";
 
 export interface MaintenanceRepository {
   list(): Promise<MaintenanceListItem[]>;
@@ -15,7 +21,8 @@ export interface MaintenanceRepository {
 }
 
 export function resolveVehicle(vehicleId: string) {
-  const vehicle = vehicles.find((v) => v.id === vehicleId);
+  // Live store so list rows reflect mileage / plate updates (not frozen seed).
+  const vehicle = getVehicleStore().find((v) => v.id === vehicleId);
   if (!vehicle) return null;
   return {
     id: vehicle.id,
@@ -28,6 +35,11 @@ export function resolveVehicle(vehicleId: string) {
 
 export function recordToListItem(record: MaintenanceRecord): MaintenanceListItem {
   const vehicle = resolveVehicle(record.vehicleId);
+  const storeVehicle = getVehicleStore().find((v) => v.id === record.vehicleId);
+  const openDeadline = resolveOpenMaintenanceDeadline(storeVehicle, record);
+  const nextDue = resolveNextDueFromDeadline(openDeadline);
+  const recurrenceTrigger = getRecurrenceTriggerType(record.recurrence);
+
   return {
     id: record.id,
     vehicleId: record.vehicleId,
@@ -35,11 +47,17 @@ export function recordToListItem(record: MaintenanceRecord): MaintenanceListItem
     vehicleModel: vehicle?.model ?? "",
     licensePlate: vehicle?.licensePlate ?? "—",
     category: record.category,
+    status: record.status,
     workshop: record.workshop,
     completedDate: record.completedDate,
     mileage: record.mileage,
     labourCost: record.labourCost,
     totalCost: record.totalCost,
+    openDeadlineId: nextDue.openDeadlineId,
+    nextDueDate: nextDue.nextDueDate,
+    nextDueMileage: nextDue.nextDueMileage,
+    triggerType:
+      nextDue.triggerType !== "none" ? nextDue.triggerType : recurrenceTrigger,
   };
 }
 
@@ -51,11 +69,13 @@ export function formDataToRecord(
   const labour = typeof data.labourCost === "number" ? data.labourCost : 0;
   const total =
     typeof data.totalCost === "number" ? data.totalCost : labour;
+  const status: MaintenanceStatus = data.status ?? "completed";
 
   return {
     id: id ?? crypto.randomUUID(),
     vehicleId: data.vehicleId,
     category: data.category,
+    status,
     description: data.description,
     workshop: data.workshop,
     completedDate: data.completedDate,
@@ -77,6 +97,7 @@ export function recordToFormData(record: MaintenanceRecord): MaintenanceFormData
   return {
     vehicleId: record.vehicleId,
     category: record.category,
+    status: record.status,
     description: record.description,
     workshop: record.workshop,
     completedDate: record.completedDate,
@@ -103,6 +124,7 @@ export function createEmptyMaintenanceForm(): MaintenanceFormData {
   return {
     vehicleId: "",
     category: "oil_change",
+    status: "completed",
     description: "",
     workshop: "",
     completedDate: new Date().toISOString().split("T")[0],

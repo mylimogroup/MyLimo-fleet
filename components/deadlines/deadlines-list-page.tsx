@@ -17,7 +17,9 @@ import {
   createEmptyDeadlineForm,
   createMaintenanceFormFromDeadline,
   deadlineToFormData,
+  getDeadlineSourceKind,
 } from "@/lib/vehicles/deadlines";
+import { getMaintenanceDeadlineDisplayLabel } from "@/lib/maintenance/display";
 import { getVehicleRepository } from "@/lib/vehicles/service";
 import { getMaintenanceRepository } from "@/lib/maintenance/service";
 import { DeadlineKpiCards } from "@/components/deadlines/deadline-kpi-cards";
@@ -104,8 +106,9 @@ export function DeadlinesListPage() {
         return false;
       if (search) {
         const q = search.toLowerCase();
+        const typeLabel = getMaintenanceDeadlineDisplayLabel(row).toLowerCase();
         const haystack =
-          `${row.vehicleBrand} ${row.vehicleModel} ${row.licensePlate} ${row.label}`.toLowerCase();
+          `${row.vehicleBrand} ${row.vehicleModel} ${row.licensePlate} ${row.label} ${typeLabel}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -120,6 +123,7 @@ export function DeadlinesListPage() {
 
   const handleEdit = async (row: DeadlineRow) => {
     if (!isFleetRow(row)) return;
+    if (getDeadlineSourceKind(row) !== "manual" || !row.isEditable) return;
     const vehicle = await repository.getById(row.vehicleId);
     if (!vehicle) return;
     const stored = vehicle.deadlines.find((d) => d.id === row.id);
@@ -131,6 +135,7 @@ export function DeadlinesListPage() {
 
   const handleDelete = async (row: DeadlineRow) => {
     if (!isFleetRow(row)) return;
+    if (getDeadlineSourceKind(row) !== "manual" || !row.isEditable) return;
     await repository.deleteDeadline(row.vehicleId, row.id);
     await loadData();
   };
@@ -165,9 +170,9 @@ export function DeadlinesListPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Deadlines</h2>
+        <h2 className="text-2xl font-bold tracking-tight">Scadenze</h2>
         <p className="mt-1 text-sm text-muted">
-          Vehicle compliance and maintenance schedule — sorted by urgency
+          Conformità documentale e pianificazione manutenzioni — ordinate per urgenza
         </p>
       </div>
 
@@ -222,7 +227,9 @@ export function DeadlinesListPage() {
         lockVehicle
         lockCategory
         completeLabel={
-          completingRow ? `Complete ${completingRow.label}` : undefined
+          completingRow
+            ? `Completa ${getMaintenanceDeadlineDisplayLabel(completingRow)}`
+            : undefined
         }
       />
     </div>

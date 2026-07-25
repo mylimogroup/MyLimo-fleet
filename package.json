@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:costs": "node --experimental-strip-types --test lib/vehicles/money.test.mjs lib/vehicles/cost-crud.test.mjs"
+    "test:costs": "node --experimental-strip-types --test lib/vehicles/money.test.mjs lib/vehicles/cost-crud.test.mjs",
+    "test:phase2": "npx --yes tsx --test lib/maintenance/*.test.mjs lib/vehicles/deadline-source.test.mjs"
   },
   "dependencies": {
     "next": "16.2.10",

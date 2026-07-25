@@ -103,9 +103,9 @@ export function getDeadlineTriggerType(
 }
 
 export function getTriggerTypeLabel(type: DeadlineTriggerType): string {
-  if (type === "date") return "Date";
-  if (type === "mileage") return "Mileage";
-  return "Date + Mileage";
+  if (type === "date") return "Data";
+  if (type === "mileage") return "Chilometraggio";
+  return "Data + chilometraggio";
 }
 
 function urgencyFromDays(daysRemaining: number | null): DeadlineUrgency | null {
@@ -163,7 +163,7 @@ export function computeDeadlineUrgency(
 }
 
 export function getUrgencyLabel(urgency: DeadlineUrgency): string {
-  if (urgency === "overdue") return "Critical";
+  if (urgency === "overdue") return "Critica";
   if (urgency === "urgent") return "Urgent";
   if (urgency === "approaching") return "Approaching";
   return "OK";
@@ -205,6 +205,53 @@ export function isDocumentDerivedDeadline(
   deadline: Pick<VehicleDeadline, "sourceDocumentId">
 ): boolean {
   return Boolean(deadline.sourceDocumentId);
+}
+
+/**
+ * True when a stored deadline was created/synced from a maintenance record.
+ * Uses sourceMaintenanceId (existing link); never invents a second ownership model.
+ */
+export function isMaintenanceDerivedDeadline(
+  deadline: Pick<VehicleDeadline, "sourceMaintenanceId" | "sourceDocumentId">
+): boolean {
+  return (
+    Boolean(deadline.sourceMaintenanceId) &&
+    !isDocumentDerivedDeadline(deadline)
+  );
+}
+
+/** Truly manual deadline: neither document- nor maintenance-owned. */
+export function isManualDeadline(
+  deadline: Pick<
+    VehicleDeadline,
+    "sourceMaintenanceId" | "sourceDocumentId" | "category"
+  >
+): boolean {
+  return getDeadlineSourceKind(deadline) === "manual";
+}
+
+export type DeadlineSourceKind = "document" | "maintenance" | "manual";
+
+/**
+ * Classify deadline ownership for Deadlines UI actions (Step 5).
+ * Document categories are always treated as document-owned (Phase 1 SSOT).
+ */
+export function getDeadlineSourceKind(
+  deadline: Pick<
+    VehicleDeadline,
+    "sourceMaintenanceId" | "sourceDocumentId" | "category"
+  >
+): DeadlineSourceKind {
+  if (
+    isDocumentDerivedDeadline(deadline) ||
+    isDocumentDrivenDeadlineCategory(deadline.category)
+  ) {
+    return "document";
+  }
+  if (isMaintenanceDerivedDeadline(deadline)) {
+    return "maintenance";
+  }
+  return "manual";
 }
 
 /** Categories allowed when creating a deadline manually (maintenance + custom). */
@@ -282,11 +329,13 @@ export function createMaintenanceFormFromDeadline(
   if (!category) return null;
 
   const defaults = defaultRecurrenceForDeadline(deadline);
+  const displayLabel = getCategoryLabel(category);
 
   return {
     vehicleId,
     category,
-    description: `${deadline.label} completed`,
+    status: "completed",
+    description: `${displayLabel} completato`,
     workshop: "",
     completedDate: new Date().toISOString().split("T")[0],
     mileage: currentMileage,
@@ -398,7 +447,16 @@ export function computeMaintenanceDeadlines(
 ): ComputedDeadline[] {
   return vehicle.deadlines
     .filter((d) => !isAdministrativeCategory(d.category))
-    .map((d) => enrichDeadline(d, vehicle, false, true));
+    .map((d) =>
+      enrichDeadline(
+        d,
+        vehicle,
+        false,
+        // Only truly manual rows are edited/deleted as deadlines.
+        // Maintenance-derived rows are completed via the maintenance flow.
+        isManualDeadline(d)
+      )
+    );
 }
 
 export function computeAllDeadlines(vehicle: Vehicle): ComputedDeadline[] {
@@ -472,10 +530,15 @@ export function getNextDeadlineForVehicle(
   };
 }
 
-function addMonths(dateStr: string, months: number): string {
-  const date = new Date(dateStr);
-  date.setMonth(date.getMonth() + months);
-  return date.toISOString().split("T")[0];
+export function addMonths(dateStr: string, months: number): string {
+  // UTC calendar arithmetic — avoid local-TZ off-by-one on ISO date-only strings.
+  const date = new Date(`${dateStr}T00:00:00.000Z`);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + months);
+  if (date.getUTCDate() < day) {
+    date.setUTCDate(0);
+  }
+  return date.toISOString().slice(0, 10);
 }
 
 export function formDataToDeadline(
@@ -544,6 +607,9 @@ export function buildDeadlinesFromMaintenance(
   formData: MaintenanceFormData,
   recordId: string
 ): VehicleDeadline[] {
+  // Cancelled logs must not create follow-up deadlines.
+  if (formData.status === "cancelled") return [];
+
   const now = new Date().toISOString();
   const deadlines: VehicleDeadline[] = [];
   const mileage =
@@ -551,13 +617,16 @@ export function buildDeadlinesFromMaintenance(
   const deadlineCategory = maintenanceCategoryToDeadlineCategory(
     formData.category
   );
-  const label =
-    formData.category === "other" ||
-    formData.category === "mechanical_repair" ||
-    formData.category === "bodywork" ||
-    formData.category === "air_conditioning"
-      ? getCategoryLabel(formData.category)
-      : DEADLINE_CATEGORY_LABELS[deadlineCategory];
+
+  // Phase 1 invariant: never emit document-derived compliance categories.
+  if (isDocumentDrivenDeadlineCategory(deadlineCategory)) {
+    throw new Error(
+      `Maintenance cannot create document-derived deadline category "${deadlineCategory}"`
+    );
+  }
+
+  // Prefer maintenance category labels (Italian) for generated deadlines.
+  const label = getCategoryLabel(formData.category);
 
   if (formData.recurrence.enabled) {
     const dueDate = formData.recurrence.repeatEveryMonths
@@ -567,6 +636,7 @@ export function buildDeadlinesFromMaintenance(
       ? mileage + formData.recurrence.repeatEveryKm
       : null;
 
+    // Date, mileage, or both — at least one trigger required.
     if (dueDate || targetMileage !== null) {
       deadlines.push({
         id: crypto.randomUUID(),
@@ -591,7 +661,7 @@ export function buildDeadlinesFromMaintenance(
     deadlines.push({
       id: crypto.randomUUID(),
       category: "tire_rotation",
-      label: DEADLINE_CATEGORY_LABELS.tire_rotation,
+      label: getCategoryLabel("tire_rotation"),
       dueDate: null,
       targetMileage:
         formData.tireDetails.installationMileage +
@@ -612,11 +682,37 @@ export function mergeVehicleDeadlines(
   newDeadlines: VehicleDeadline[],
   completedCategory: VehicleDeadlineCategory
 ): VehicleDeadline[] {
-  const filtered = existing.filter(
-    (d) =>
-      d.category !== completedCategory &&
-      !newDeadlines.some((n) => n.sourceMaintenanceId === d.sourceMaintenanceId)
-  );
+  const categoriesToReplace = new Set<VehicleDeadlineCategory>([
+    completedCategory,
+    ...newDeadlines.map((deadline) => deadline.category),
+  ]);
+
+  const filtered = existing.filter((deadline) => {
+    // Phase 1: never remove document-derived / compliance deadlines.
+    if (
+      deadline.sourceDocumentId ||
+      isDocumentDrivenDeadlineCategory(deadline.category)
+    ) {
+      return true;
+    }
+
+    if (
+      newDeadlines.some(
+        (next) =>
+          Boolean(next.sourceMaintenanceId) &&
+          next.sourceMaintenanceId === deadline.sourceMaintenanceId
+      )
+    ) {
+      return false;
+    }
+
+    if (categoriesToReplace.has(deadline.category)) {
+      return false;
+    }
+
+    return true;
+  });
+
   return [...newDeadlines, ...filtered];
 }
 
@@ -635,14 +731,14 @@ export function formatRemaining(deadline: ComputedDeadline): string {
   if (deadline.daysRemaining !== null) {
     parts.push(
       deadline.daysRemaining <= 0
-        ? "Date overdue"
-        : `${deadline.daysRemaining} days`
+        ? "Data scaduta"
+        : `${deadline.daysRemaining} giorni`
     );
   }
   if (deadline.remainingKm !== null) {
     parts.push(
       deadline.remainingKm <= 0
-        ? "Mileage reached"
+        ? "Chilometraggio raggiunto"
         : `${deadline.remainingKm.toLocaleString("it-IT")} km`
     );
   }

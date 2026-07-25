@@ -54,7 +54,7 @@ export function MaintenanceToolbar({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             onClear={() => onSearchChange("")}
-            placeholder="Search vehicle, plate or workshop..."
+            placeholder="Cerca veicolo, targa o officina…"
             className="sm:max-w-sm"
           />
 
@@ -63,10 +63,10 @@ export function MaintenanceToolbar({
               value={brandFilter}
               onChange={(e) => onBrandFilterChange(e.target.value)}
               options={[
-                { value: "", label: "All brands" },
+                { value: "", label: "Tutte le marche" },
                 ...vehicleBrands.map((b) => ({ value: b, label: b })),
               ]}
-              aria-label="Filter by brand"
+              aria-label="Filtra per marca"
               className="w-auto min-w-[140px]"
             />
             <Select
@@ -77,27 +77,27 @@ export function MaintenanceToolbar({
                 )
               }
               options={[
-                { value: "all", label: "All types" },
+                { value: "all", label: "Tutti i tipi" },
                 ...MAINTENANCE_CATEGORIES.map((c) => ({
                   value: c.value,
                   label: c.label,
                 })),
               ]}
-              aria-label="Filter by maintenance type"
+              aria-label="Filtra per tipo intervento"
               className="w-auto min-w-[160px]"
             />
           </div>
 
           <div className="flex flex-wrap items-end gap-2">
             <Input
-              label="From"
+              label="Da"
               type="date"
               value={dateFrom}
               onChange={(e) => onDateFromChange(e.target.value)}
               className="w-auto min-w-[150px]"
             />
             <Input
-              label="To"
+              label="A"
               type="date"
               value={dateTo}
               onChange={(e) => onDateToChange(e.target.value)}
@@ -115,22 +115,32 @@ export function MaintenanceToolbar({
                 }}
                 className="mb-2.5 text-xs font-medium text-muted hover:text-foreground"
               >
-                Clear filters
+                Azzera filtri
               </button>
             )}
           </div>
         </div>
 
         <Button onClick={onAddRecord} className="shrink-0">
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4.5v15m7.5-7.5h-15"
+            />
           </svg>
-          Log Maintenance
+          Aggiungi manutenzione
         </Button>
       </div>
 
       <p className="mt-3 text-xs text-muted">
-        Showing {filteredCount} of {totalCount} completed operations
+        Visualizzati {filteredCount} di {totalCount} interventi
       </p>
     </div>
   );
