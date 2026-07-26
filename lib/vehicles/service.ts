@@ -25,6 +25,7 @@ import {
   updateCostInList,
 } from "@/lib/vehicles/costs";
 import { getCategoryLabel } from "@/lib/maintenance/utils";
+import { matchesVehicleOperationalStatusFilter } from "@/lib/vehicles/operational-status";
 import type {
   MaintenanceFormData,
   MaintenanceRecord,
@@ -37,9 +38,34 @@ import type {
 } from "@/lib/types";
 
 let vehicleStore = [...vehicles];
+let vehicleStoreVersion = 0;
+const vehicleStoreListeners = new Set<() => void>();
 
 export function getVehicleStore(): Vehicle[] {
   return vehicleStore;
+}
+
+/**
+ * Subscribe to in-memory vehicle store commits (create / update / delete).
+ * Used by Dashboard and Vehicles list for same-mount operational-status reactivity.
+ */
+export function subscribeVehicleStore(onStoreChange: () => void): () => void {
+  vehicleStoreListeners.add(onStoreChange);
+  return () => {
+    vehicleStoreListeners.delete(onStoreChange);
+  };
+}
+
+/** Monotonic version for useSyncExternalStore getSnapshot. */
+export function getVehicleStoreVersion(): number {
+  return vehicleStoreVersion;
+}
+
+function notifyVehicleStore(): void {
+  vehicleStoreVersion += 1;
+  for (const listener of vehicleStoreListeners) {
+    listener();
+  }
 }
 
 /**
@@ -145,6 +171,14 @@ function applyFilters(
 
   return items.filter((item) => {
     if (filters.brand && item.brand !== filters.brand) return false;
+    if (
+      !matchesVehicleOperationalStatusFilter(
+        item.operationalStatus,
+        filters.operationalStatus
+      )
+    ) {
+      return false;
+    }
     if (filters.search) {
       const q = filters.search.toLowerCase();
       const haystack =
@@ -168,6 +202,7 @@ export class MockVehicleRepository implements VehicleRepository {
   async create(data: VehicleFormData): Promise<Vehicle> {
     const vehicle = formDataToVehicle(data);
     vehicleStore = [vehicle, ...vehicleStore];
+    notifyVehicleStore();
     return vehicle;
   }
 
@@ -189,6 +224,7 @@ export class MockVehicleRepository implements VehicleRepository {
     merged.lastMileageUpdateDate = existing.lastMileageUpdateDate;
 
     vehicleStore[index] = merged;
+    notifyVehicleStore();
     return merged;
   }
 
@@ -469,6 +505,7 @@ export class MockVehicleRepository implements VehicleRepository {
 
   async delete(id: string): Promise<void> {
     vehicleStore = vehicleStore.filter((v) => v.id !== id);
+    notifyVehicleStore();
   }
 }
 

@@ -11,6 +11,7 @@ import { AlertBadges } from "@/components/ui/alert-badges";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { getAlertsForVehicle } from "@/lib/maintenance/alerts";
+import { VehicleOperationalStatusBadge } from "@/components/vehicles/vehicle-operational-status-badge";
 import { OverviewTab } from "@/components/vehicles/detail/overview-tab";
 import { DocumentsTab } from "@/components/vehicles/detail/documents-tab";
 import { MaintenanceTab } from "@/components/vehicles/detail/maintenance-tab";
@@ -168,9 +169,14 @@ export function VehicleDetailPage({ vehicleId }: VehicleDetailPageProps) {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
-            <p className="mt-1 font-mono text-sm text-muted">
-              {vehicle.licensePlate}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <p className="font-mono text-sm text-muted">
+                {vehicle.licensePlate}
+              </p>
+              <VehicleOperationalStatusBadge
+                status={vehicle.operationalStatus}
+              />
+            </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
               <div>
                 <dt className="text-xs text-muted">Mileage</dt>

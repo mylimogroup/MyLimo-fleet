@@ -1,6 +1,10 @@
 "use client";
 
 import { vehicleBrands } from "@/lib/vehicles/data";
+import {
+  VEHICLE_OPERATIONAL_STATUSES,
+  type FleetOperationalStatusCounts,
+} from "@/lib/vehicles/operational-status";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
@@ -10,9 +14,12 @@ interface VehicleToolbarProps {
   onSearchChange: (value: string) => void;
   brandFilter: string;
   onBrandFilterChange: (value: string) => void;
+  statusFilter: string;
+  onStatusFilterChange: (value: string) => void;
   onAddVehicle: () => void;
   totalCount: number;
   filteredCount: number;
+  statusCounts: FleetOperationalStatusCounts;
 }
 
 export function VehicleToolbar({
@@ -20,11 +27,15 @@ export function VehicleToolbar({
   onSearchChange,
   brandFilter,
   onBrandFilterChange,
+  statusFilter,
+  onStatusFilterChange,
   onAddVehicle,
   totalCount,
   filteredCount,
+  statusCounts,
 }: VehicleToolbarProps) {
-  const hasFilters = brandFilter !== "" || search !== "";
+  const hasFilters =
+    brandFilter !== "" || search !== "" || statusFilter !== "";
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -34,7 +45,7 @@ export function VehicleToolbar({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             onClear={() => onSearchChange("")}
-            placeholder="Search by plate, brand or model..."
+            placeholder="Cerca targa, marca o modello..."
             className="sm:max-w-xs"
           />
 
@@ -43,11 +54,27 @@ export function VehicleToolbar({
               value={brandFilter}
               onChange={(e) => onBrandFilterChange(e.target.value)}
               options={[
-                { value: "", label: "All brands" },
+                { value: "", label: "Tutte le marche" },
                 ...vehicleBrands.map((b) => ({ value: b, label: b })),
               ]}
-              aria-label="Filter by brand"
+              aria-label="Filtra per marca"
               className="w-auto min-w-[160px]"
+            />
+            <Select
+              value={statusFilter}
+              onChange={(e) => onStatusFilterChange(e.target.value)}
+              options={[
+                {
+                  value: "",
+                  label: `Tutti gli stati (${statusCounts.total})`,
+                },
+                ...VEHICLE_OPERATIONAL_STATUSES.map(({ value, label }) => ({
+                  value,
+                  label: `${label} (${statusCounts[value]})`,
+                })),
+              ]}
+              aria-label="Filtra per stato operativo"
+              className="w-auto min-w-[180px]"
             />
             {hasFilters && (
               <button
@@ -55,10 +82,11 @@ export function VehicleToolbar({
                 onClick={() => {
                   onSearchChange("");
                   onBrandFilterChange("");
+                  onStatusFilterChange("");
                 }}
                 className="text-xs font-medium text-muted hover:text-foreground"
               >
-                Clear filters
+                Cancella filtri
               </button>
             )}
           </div>
@@ -68,12 +96,12 @@ export function VehicleToolbar({
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
-          Add Vehicle
+          Aggiungi veicolo
         </Button>
       </div>
 
       <p className="mt-3 text-xs text-muted">
-        Showing {filteredCount} of {totalCount} vehicles
+        Visualizzati {filteredCount} di {totalCount} veicoli
       </p>
     </div>
   );

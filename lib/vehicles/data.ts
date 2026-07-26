@@ -4,6 +4,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-001",
     licensePlate: "MI-LM 401",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "S-Class",
     version: "S 350 d L",
@@ -180,6 +181,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-002",
     licensePlate: "MI-LM 207",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "V-Class",
     version: "V 220 d Avantgarde",
@@ -317,6 +319,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-003",
     licensePlate: "MI-LM 115",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "E-Class",
     version: "E 300 e AMG Line",
@@ -419,6 +422,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-004",
     licensePlate: "MI-LM 309",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "GLE",
     version: "GLE 350 de 4MATIC",
@@ -565,6 +569,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-005",
     licensePlate: "MI-LM 205",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "S-Class",
     version: "S 580 e L",
@@ -682,6 +687,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-006",
     licensePlate: "MI-LM 118",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "E-Class",
     version: "E 220 d Exclusive",
@@ -801,6 +807,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-007",
     licensePlate: "MI-LM 412",
+    operationalStatus: "available",
     brand: "Mercedes-Benz",
     model: "V-Class",
     version: "V 300 d Extra Long",
@@ -918,6 +925,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "v-008",
     licensePlate: "MI-LM 503",
+    operationalStatus: "available",
     brand: "BMW",
     model: "7 Series",
     version: "740d xDrive",

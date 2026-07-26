@@ -3,16 +3,24 @@
 import { useEffect, useMemo, useState } from "react";
 import type { VehicleFormData, VehicleListItem } from "@/lib/types";
 import { getVehicleRepository } from "@/lib/vehicles/service";
+import {
+  computeFleetOperationalStatusCounts,
+  isVehicleOperationalStatus,
+  matchesVehicleOperationalStatusFilter,
+} from "@/lib/vehicles/operational-status";
+import { useVehicleStoreVersion } from "@/lib/vehicles/use-vehicle-store";
 import { VehicleModal } from "@/components/vehicles/vehicle-modal";
 import { VehicleTable } from "@/components/vehicles/vehicle-table";
 import { VehicleToolbar } from "@/components/vehicles/vehicle-toolbar";
 
 export function VehicleListPage() {
   const repository = useMemo(() => getVehicleRepository(), []);
+  const storeVersion = useVehicleStoreVersion();
 
   const [allVehicles, setAllVehicles] = useState<VehicleListItem[]>([]);
   const [search, setSearch] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
@@ -20,12 +28,27 @@ export function VehicleListPage() {
     repository.list().then((data) => {
       if (!cancelled) setAllVehicles(data);
     });
-    return () => { cancelled = true; };
-  }, [repository]);
+    return () => {
+      cancelled = true;
+    };
+  }, [repository, storeVersion]);
+
+  const statusCounts = useMemo(
+    () => computeFleetOperationalStatusCounts(allVehicles),
+    [allVehicles]
+  );
 
   const vehicles = useMemo(() => {
     return allVehicles.filter((item) => {
       if (brandFilter && item.brand !== brandFilter) return false;
+      if (
+        !matchesVehicleOperationalStatusFilter(
+          item.operationalStatus,
+          isVehicleOperationalStatus(statusFilter) ? statusFilter : "all"
+        )
+      ) {
+        return false;
+      }
       if (search) {
         const q = search.toLowerCase();
         const haystack =
@@ -34,7 +57,7 @@ export function VehicleListPage() {
       }
       return true;
     });
-  }, [allVehicles, search, brandFilter]);
+  }, [allVehicles, search, brandFilter, statusFilter]);
 
   const refreshVehicles = async () => {
     const data = await repository.list();
@@ -65,9 +88,12 @@ export function VehicleListPage() {
         onSearchChange={setSearch}
         brandFilter={brandFilter}
         onBrandFilterChange={setBrandFilter}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
         onAddVehicle={() => setModalOpen(true)}
         totalCount={allVehicles.length}
         filteredCount={vehicles.length}
+        statusCounts={statusCounts}
       />
 
       <VehicleTable vehicles={vehicles} onDelete={handleDelete} />
