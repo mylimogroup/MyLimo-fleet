@@ -18,7 +18,8 @@ import type {
 } from "@/lib/types";
 import { computeAllDeadlines } from "@/lib/vehicles/deadlines";
 import { isCurrentMonth } from "@/lib/maintenance/utils";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { shouldUseSupabasePersistence } from "@/lib/supabase/persistence";
+import { SupabaseMaintenanceRepository } from "@/lib/supabase/repositories/maintenance";
 import {
   getVehicleStore,
   applyMaintenanceCompletion,
@@ -147,32 +148,6 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
   }
 }
 
-export class SupabaseMaintenanceRepository implements MaintenanceRepository {
-  async list(): Promise<MaintenanceListItem[]> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-
-  async listByVehicle(): Promise<MaintenanceRecord[]> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-
-  async getById(): Promise<MaintenanceRecord | null> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-
-  async create(): Promise<MaintenanceRecord> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-
-  async update(): Promise<MaintenanceRecord> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-
-  async delete(): Promise<void> {
-    throw new Error("SupabaseMaintenanceRepository not yet implemented");
-  }
-}
-
 export function getMaintenanceKPIs(): MaintenanceKPIs {
   return computeKPIs(recordStore);
 }
@@ -181,11 +156,12 @@ export function getMaintenanceAlerts(): MaintenanceAlert[] {
   return computeMaintenanceAlerts(getVehicleStore());
 }
 
-export function getMaintenanceRepository():
-  | MockMaintenanceRepository
-  | SupabaseMaintenanceRepository {
-  if (isSupabaseConfigured()) {
+export function getMaintenanceRepository(): MaintenanceRepository {
+  // Phase 4 Step 1: domain not migrated — mock remains default/fallback.
+  if (shouldUseSupabasePersistence("maintenance")) {
     return new SupabaseMaintenanceRepository();
   }
   return new MockMaintenanceRepository();
 }
+
+export { SupabaseMaintenanceRepository };

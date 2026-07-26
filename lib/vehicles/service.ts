@@ -26,6 +26,8 @@ import {
 } from "@/lib/vehicles/costs";
 import { getCategoryLabel } from "@/lib/maintenance/utils";
 import { matchesVehicleOperationalStatusFilter } from "@/lib/vehicles/operational-status";
+import { shouldUseSupabasePersistence } from "@/lib/supabase/persistence";
+import { SupabaseVehicleRepository } from "@/lib/supabase/repositories/vehicles";
 import type {
   MaintenanceFormData,
   MaintenanceRecord,
@@ -509,69 +511,12 @@ export class MockVehicleRepository implements VehicleRepository {
   }
 }
 
-export class SupabaseVehicleRepository implements VehicleRepository {
-  async list(): Promise<VehicleListItem[]> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async getById(): Promise<Vehicle | null> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async create(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async update(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async updateMileage(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async updateDocuments(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async updateCosts(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async addCost(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async updateCost(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async deleteCost(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async addDeadline(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async updateDeadline(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async deleteDeadline(): Promise<Vehicle> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-
-  async delete(): Promise<void> {
-    throw new Error("SupabaseVehicleRepository not yet implemented");
-  }
-}
-
-import { isSupabaseConfigured } from "@/lib/supabase/client";
-
 export function getVehicleRepository(): VehicleRepository {
-  if (isSupabaseConfigured()) {
+  // Phase 4 Step 1: domain not migrated — mock remains default/fallback.
+  if (shouldUseSupabasePersistence("vehicles")) {
     return new SupabaseVehicleRepository();
   }
   return new MockVehicleRepository();
 }
+
+export { SupabaseVehicleRepository };

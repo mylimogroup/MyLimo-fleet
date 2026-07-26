@@ -6,7 +6,8 @@ import {
   type DriverRepository,
 } from "@/lib/drivers/repository";
 import type { Driver, DriverFormData, DriverListItem } from "@/lib/types";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { shouldUseSupabasePersistence } from "@/lib/supabase/persistence";
+import { SupabaseDriverRepository } from "@/lib/supabase/repositories/drivers";
 
 let driverStore = [...drivers];
 
@@ -54,31 +55,12 @@ export class MockDriverRepository implements DriverRepository {
   }
 }
 
-export class SupabaseDriverRepository implements DriverRepository {
-  async list(): Promise<DriverListItem[]> {
-    throw new Error("SupabaseDriverRepository not yet implemented");
-  }
-
-  async getById(): Promise<Driver | null> {
-    throw new Error("SupabaseDriverRepository not yet implemented");
-  }
-
-  async create(): Promise<Driver> {
-    throw new Error("SupabaseDriverRepository not yet implemented");
-  }
-
-  async update(): Promise<Driver> {
-    throw new Error("SupabaseDriverRepository not yet implemented");
-  }
-
-  async delete(): Promise<void> {
-    throw new Error("SupabaseDriverRepository not yet implemented");
-  }
-}
-
 export function getDriverRepository(): DriverRepository {
-  if (isSupabaseConfigured()) {
+  // Phase 4 Step 1: domain not migrated — mock remains default/fallback.
+  if (shouldUseSupabasePersistence("drivers")) {
     return new SupabaseDriverRepository();
   }
   return new MockDriverRepository();
 }
+
+export { SupabaseDriverRepository };
