@@ -70,6 +70,29 @@ function notifyVehicleStore(): void {
   }
 }
 
+/** Replace the in-memory cache (used when hydrating from Supabase). */
+export function hydrateVehicleStore(vehicles: Vehicle[]): void {
+  vehicleStore = [...vehicles];
+  notifyVehicleStore();
+}
+
+/** Upsert one vehicle into the in-memory cache. */
+export function upsertVehicleInStore(vehicle: Vehicle): void {
+  const index = vehicleStore.findIndex((v) => v.id === vehicle.id);
+  if (index === -1) {
+    vehicleStore = [vehicle, ...vehicleStore];
+  } else {
+    vehicleStore[index] = vehicle;
+  }
+  notifyVehicleStore();
+}
+
+/** Remove one vehicle from the in-memory cache. */
+export function removeVehicleFromStore(vehicleId: string): void {
+  vehicleStore = vehicleStore.filter((v) => v.id !== vehicleId);
+  notifyVehicleStore();
+}
+
 /**
  * CREATE / complete: write history, optionally bump mileage, sync deadlines.
  */
@@ -512,9 +535,13 @@ export class MockVehicleRepository implements VehicleRepository {
 }
 
 export function getVehicleRepository(): VehicleRepository {
-  // Phase 4 Step 1: domain not migrated — mock remains default/fallback.
+  // Phase 4 Step 2: Supabase when configured + VEHICLES flag; else mock fallback.
   if (shouldUseSupabasePersistence("vehicles")) {
-    return new SupabaseVehicleRepository();
+    return new SupabaseVehicleRepository({
+      onHydrate: hydrateVehicleStore,
+      onUpsert: upsertVehicleInStore,
+      onRemove: removeVehicleFromStore,
+    });
   }
   return new MockVehicleRepository();
 }

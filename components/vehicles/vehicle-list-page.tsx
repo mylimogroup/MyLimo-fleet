@@ -8,14 +8,12 @@ import {
   isVehicleOperationalStatus,
   matchesVehicleOperationalStatusFilter,
 } from "@/lib/vehicles/operational-status";
-import { useVehicleStoreVersion } from "@/lib/vehicles/use-vehicle-store";
 import { VehicleModal } from "@/components/vehicles/vehicle-modal";
 import { VehicleTable } from "@/components/vehicles/vehicle-table";
 import { VehicleToolbar } from "@/components/vehicles/vehicle-toolbar";
 
 export function VehicleListPage() {
   const repository = useMemo(() => getVehicleRepository(), []);
-  const storeVersion = useVehicleStoreVersion();
 
   const [allVehicles, setAllVehicles] = useState<VehicleListItem[]>([]);
   const [search, setSearch] = useState("");
@@ -23,6 +21,7 @@ export function VehicleListPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
+  // Initial load only; create/delete call refreshVehicles() explicitly.
   useEffect(() => {
     let cancelled = false;
     repository.list().then((data) => {
@@ -31,7 +30,7 @@ export function VehicleListPage() {
     return () => {
       cancelled = true;
     };
-  }, [repository, storeVersion]);
+  }, [repository]);
 
   const statusCounts = useMemo(
     () => computeFleetOperationalStatusCounts(allVehicles),

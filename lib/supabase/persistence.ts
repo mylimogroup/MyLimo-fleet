@@ -12,8 +12,24 @@ const DOMAIN_ENV_KEYS: Record<PersistenceDomain, string> = {
   drivers: "NEXT_PUBLIC_SUPABASE_PERSISTENCE_DRIVERS",
 };
 
-function envFlagEnabled(name: string): boolean {
-  const value = process.env[name]?.trim().toLowerCase();
+/**
+ * Read persistence flags via static process.env.NEXT_PUBLIC_* references.
+ * Next.js only inlines literal env keys into the client bundle — dynamic
+ * process.env[name] stays undefined in the browser and forced the mock path.
+ */
+function persistenceFlagValue(domain: PersistenceDomain): string | undefined {
+  switch (domain) {
+    case "vehicles":
+      return process.env.NEXT_PUBLIC_SUPABASE_PERSISTENCE_VEHICLES;
+    case "maintenance":
+      return process.env.NEXT_PUBLIC_SUPABASE_PERSISTENCE_MAINTENANCE;
+    case "drivers":
+      return process.env.NEXT_PUBLIC_SUPABASE_PERSISTENCE_DRIVERS;
+  }
+}
+
+function envFlagEnabled(domain: PersistenceDomain): boolean {
+  const value = persistenceFlagValue(domain)?.trim().toLowerCase();
   return value === "true" || value === "1" || value === "yes";
 }
 
@@ -25,7 +41,7 @@ export function shouldUseSupabasePersistence(
   domain: PersistenceDomain
 ): boolean {
   if (!isSupabaseConfigured()) return false;
-  return envFlagEnabled(DOMAIN_ENV_KEYS[domain]);
+  return envFlagEnabled(domain);
 }
 
 export function getPersistenceDomainEnvKey(
@@ -34,7 +50,7 @@ export function getPersistenceDomainEnvKey(
   return DOMAIN_ENV_KEYS[domain];
 }
 
-/** Snapshot of Step 1 defaults — all domains remain on mock stores. */
+/** Snapshot of persistence flags / repository selection. */
 export function getPersistenceStatus(): Record<
   PersistenceDomain,
   { configured: boolean; enabled: boolean; usingSupabase: boolean }
@@ -43,17 +59,17 @@ export function getPersistenceStatus(): Record<
   return {
     vehicles: {
       configured,
-      enabled: envFlagEnabled(DOMAIN_ENV_KEYS.vehicles),
+      enabled: envFlagEnabled("vehicles"),
       usingSupabase: shouldUseSupabasePersistence("vehicles"),
     },
     maintenance: {
       configured,
-      enabled: envFlagEnabled(DOMAIN_ENV_KEYS.maintenance),
+      enabled: envFlagEnabled("maintenance"),
       usingSupabase: shouldUseSupabasePersistence("maintenance"),
     },
     drivers: {
       configured,
-      enabled: envFlagEnabled(DOMAIN_ENV_KEYS.drivers),
+      enabled: envFlagEnabled("drivers"),
       usingSupabase: shouldUseSupabasePersistence("drivers"),
     },
   };

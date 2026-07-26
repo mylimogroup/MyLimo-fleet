@@ -20,13 +20,30 @@ import { computeAllDeadlines } from "@/lib/vehicles/deadlines";
 import { isCurrentMonth } from "@/lib/maintenance/utils";
 import { shouldUseSupabasePersistence } from "@/lib/supabase/persistence";
 import { SupabaseMaintenanceRepository } from "@/lib/supabase/repositories/maintenance";
+import { persistVehicleNestedState } from "@/lib/supabase/repositories/vehicle-persist";
 import {
   getVehicleStore,
   applyMaintenanceCompletion,
   applyMaintenanceDeadlineUpdate,
   removeMaintenanceLinkedDeadlines,
+  upsertVehicleInStore,
 } from "@/lib/vehicles/service";
 import { assertValidMaintenanceForm } from "@/lib/maintenance/validation";
+
+/**
+ * When vehicles persistence is on, flush nested vehicle state written by
+ * maintenance sync helpers (deadlines / mileage / history) to Supabase.
+ * Maintenance records themselves remain on the mock store until a later step.
+ */
+async function syncVehicleNestedStateIfPersisted(
+  vehicleId: string
+): Promise<void> {
+  if (!shouldUseSupabasePersistence("vehicles")) return;
+  const vehicle = getVehicleStore().find((v) => v.id === vehicleId);
+  if (!vehicle) return;
+  await persistVehicleNestedState(vehicle);
+  upsertVehicleInStore(vehicle);
+}
 
 let recordStore = [...maintenanceRecords];
 
@@ -103,6 +120,7 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
     const deadlineIds = applyMaintenanceCompletion(record, validated);
     record.generatedDeadlineIds = deadlineIds;
     recordStore = [record, ...recordStore];
+    await syncVehicleNestedStateIfPersisted(record.vehicleId);
     return record;
   }
 
@@ -136,6 +154,10 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
     const deadlineIds = applyMaintenanceDeadlineUpdate(merged, formData);
     merged.generatedDeadlineIds = deadlineIds;
     recordStore[index] = merged;
+    await syncVehicleNestedStateIfPersisted(merged.vehicleId);
+    if (existing.vehicleId !== merged.vehicleId) {
+      await syncVehicleNestedStateIfPersisted(existing.vehicleId);
+    }
     return merged;
   }
 
@@ -143,6 +165,7 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
     const existing = recordStore.find((r) => r.id === id);
     if (existing) {
       removeMaintenanceLinkedDeadlines(existing);
+      await syncVehicleNestedStateIfPersisted(existing.vehicleId);
     }
     recordStore = recordStore.filter((r) => r.id !== id);
   }
