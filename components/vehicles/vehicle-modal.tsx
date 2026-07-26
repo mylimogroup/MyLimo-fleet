@@ -3,9 +3,14 @@
 import { useState } from "react";
 import type { VehicleFormData } from "@/lib/types";
 import { createEmptyVehicleForm } from "@/lib/vehicles/repository";
+import {
+  VEHICLE_OPERATIONAL_STATUSES,
+  resolveVehicleOperationalStatus,
+} from "@/lib/vehicles/operational-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
 interface VehicleModalProps {
@@ -132,6 +137,21 @@ function VehicleModalInner({
           onChange={(e) => handleChange({ vin: e.target.value })}
           className="sm:col-span-2"
         />
+        <Select
+          label="Stato operativo"
+          value={resolveVehicleOperationalStatus(formData.operationalStatus)}
+          options={VEHICLE_OPERATIONAL_STATUSES.map(({ value, label }) => ({
+            value,
+            label,
+          }))}
+          onChange={(e) =>
+            handleChange({
+              operationalStatus: resolveVehicleOperationalStatus(
+                e.target.value
+              ),
+            })
+          }
+        />
         <Input
           label="Current Mileage"
           type="number"
@@ -161,7 +181,6 @@ function VehicleModalInner({
             })
           }
           min={0}
-          className="sm:col-span-2"
         />
         <Textarea
           label="Notes"

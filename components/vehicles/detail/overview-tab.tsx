@@ -1,13 +1,21 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { Vehicle } from "@/lib/types";
 import { formatCurrency, formatDate, formatMileage } from "@/lib/vehicles/utils";
+import { VehicleOperationalStatusBadge } from "@/components/vehicles/vehicle-operational-status-badge";
 
 interface OverviewTabProps {
   vehicle: Vehicle;
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+function InfoRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: ReactNode;
+}) {
   return (
     <div className="flex justify-between gap-4 py-2.5">
       <dt className="text-sm text-muted">{label}</dt>
@@ -29,6 +37,14 @@ export function OverviewTab({ vehicle }: OverviewTabProps) {
             value={`${vehicle.brand} ${vehicle.model} ${vehicle.version}`.trim()}
           />
           <InfoRow label="License Plate" value={vehicle.licensePlate} />
+          <InfoRow
+            label="Stato operativo"
+            value={
+              <VehicleOperationalStatusBadge
+                status={vehicle.operationalStatus}
+              />
+            }
+          />
           <InfoRow
             label="Current Mileage"
             value={formatMileage(vehicle.currentMileage)}

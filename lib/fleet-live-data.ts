@@ -5,6 +5,10 @@ import type {
   VehicleHistoryType,
 } from "@/lib/types";
 import { computeFleetDeadlines } from "@/lib/vehicles/deadlines";
+import {
+  computeFleetOperationalStatusCounts,
+  type FleetOperationalStatusCounts,
+} from "@/lib/vehicles/operational-status";
 import { getVehicleStore } from "@/lib/vehicles/service";
 
 function historyTypeToActivityType(type: VehicleHistoryType): ActivityType {
@@ -23,6 +27,14 @@ function historyTypeToActivityType(type: VehicleHistoryType): ActivityType {
     return "maintenance";
   }
   return "maintenance";
+}
+
+/**
+ * Live vehicle operational KPIs from persisted operationalStatus.
+ * Call on each Dashboard render — do not mount-cache the result.
+ */
+export function getLiveFleetOperationalStatusCounts(): FleetOperationalStatusCounts {
+  return computeFleetOperationalStatusCounts(getVehicleStore());
 }
 
 export function getLiveUpcomingDeadlines(): FleetDeadlineRow[] {

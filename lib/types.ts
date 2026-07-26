@@ -183,6 +183,18 @@ export interface VehicleHistoryEntry {
   timestamp: string;
 }
 
+/**
+ * Manual fleet operational state (Phase 3).
+ * Independent from MaintenanceStatus, DeadlineUrgency,
+ * VehicleDocumentStatus, MaintenanceAlert, and DriverStatus.
+ */
+export type VehicleOperationalStatus =
+  | "available"
+  | "in_service"
+  | "in_maintenance"
+  | "out_of_service"
+  | "unavailable";
+
 export interface Vehicle {
   id: string;
   licensePlate: string;
@@ -197,6 +209,11 @@ export interface Vehicle {
   notes: string;
   purchaseDate: string | null;
   purchasePrice: number | null;
+  /**
+   * Manual operational availability. Never auto-derived from
+   * maintenance, deadlines, documents, or alerts (Phase 3 Step 1).
+   */
+  operationalStatus: VehicleOperationalStatus;
   documents: VehicleDocument[];
   costs: VehicleCostEntry[];
   deadlines: VehicleDeadline[];
@@ -212,6 +229,7 @@ export interface VehicleListItem {
   model: string;
   version: string;
   currentMileage: number;
+  operationalStatus: VehicleOperationalStatus;
   nextDeadline: {
     label: string;
     urgency: DeadlineUrgency;
@@ -234,6 +252,7 @@ export interface VehicleFormData {
   notes: string;
   purchaseDate: string | null;
   purchasePrice: number | "";
+  operationalStatus: VehicleOperationalStatus;
 }
 
 export interface VehicleDocumentFormData {
@@ -249,14 +268,7 @@ export interface VehicleDocumentFormData {
   fileStorageKey: string | null;
 }
 
-export interface Deadline {
-  id: string;
-  vehiclePlate: string;
-  type: string;
-  dueDate: string;
-  daysRemaining: number;
-}
-
+/** Live Dashboard / history activity row (from vehicle history). */
 export interface Activity {
   id: string;
   type: ActivityType;
@@ -273,18 +285,16 @@ export interface MonthlyCosts {
   other: number;
 }
 
+/** Dashboard mock costs only — vehicle-status KPIs are live from the store. */
 export interface FleetStats {
-  totalVehicles: number;
-  available: number;
-  inMaintenance: number;
-  inUse: number;
-  upcomingDeadlines: number;
   monthlyCosts: MonthlyCosts;
 }
 
 export interface VehicleFilters {
   brand?: string;
   search?: string;
+  /** Empty / "all" / omitted = every status. */
+  operationalStatus?: VehicleOperationalStatus | "all" | "";
 }
 
 // ─── Drivers ───────────────────────────────────────────────────────────────

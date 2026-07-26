@@ -6,6 +6,7 @@ import {
   formatDate,
   formatMileage,
 } from "@/lib/vehicles/utils";
+import { VehicleOperationalStatusBadge } from "@/components/vehicles/vehicle-operational-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -84,6 +85,7 @@ export function VehicleTable({ vehicles, onDelete }: VehicleTableProps) {
                 "Brand",
                 "Model",
                 "Version",
+                "Stato",
                 "Current KM",
                 "Next Deadline",
                 "Actions",
@@ -117,6 +119,11 @@ export function VehicleTable({ vehicles, onDelete }: VehicleTableProps) {
                 <td className="px-4 py-3 text-sm">{vehicle.model}</td>
                 <td className="px-4 py-3 text-sm text-muted">
                   {vehicle.version || "—"}
+                </td>
+                <td className="px-4 py-3">
+                  <VehicleOperationalStatusBadge
+                    status={vehicle.operationalStatus}
+                  />
                 </td>
                 <td className="px-4 py-3 text-sm tabular-nums">
                   {formatMileage(vehicle.currentMileage)}

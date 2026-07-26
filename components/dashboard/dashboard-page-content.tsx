@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import Link from "next/link";
 import type { ActivityType } from "@/lib/types";
 import { fleetStats, formatCurrency } from "@/lib/fleet-data";
@@ -9,6 +8,9 @@ import {
   getLiveUpcomingDeadlines,
   getLiveUpcomingDeadlinesCount,
 } from "@/lib/fleet-live-data";
+import { getMaintenanceDeadlineDisplayLabel } from "@/lib/maintenance/display";
+import { getVehicleOperationalStatusLabel } from "@/lib/vehicles/operational-status";
+import { useLiveFleetOperationalStatusCounts } from "@/lib/vehicles/use-vehicle-store";
 import { isDocumentDerivedDeadline } from "@/lib/vehicles/deadlines";
 import { getVehicleDocumentDeepLink } from "@/lib/vehicles/documents";
 import { QuickActions } from "@/components/dashboard/quick-actions";
@@ -80,23 +82,26 @@ function urgencyLabel(urgency: string, daysRemaining: number | null, remainingKm
 }
 
 export function DashboardPageContent() {
+  // Operational KPIs subscribe to vehicle-store commits (create/update/delete)
+  // so counts stay current without requiring a Dashboard remount.
   const { monthlyCosts } = fleetStats;
-  const activity = useMemo(() => getLiveRecentActivity(), []);
-  const upcomingCount = useMemo(() => getLiveUpcomingDeadlinesCount(), []);
-  const upcomingDeadlines = useMemo(() => getLiveUpcomingDeadlines(), []);
+  const opsCounts = useLiveFleetOperationalStatusCounts();
+  const upcomingCount = getLiveUpcomingDeadlinesCount();
+  const upcomingDeadlines = getLiveUpcomingDeadlines();
+  const displayActivity = getLiveRecentActivity().slice(0, 6);
 
-  const displayActivity = useMemo(
-    () => activity.slice(0, 6),
-    [activity]
-  );
+  const fleetSubtext = [
+    `${opsCounts.in_service} ${getVehicleOperationalStatusLabel("in_service")}`,
+    `${opsCounts.notOperational} non operativi`,
+  ].join(" · ");
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           label="Fleet vehicles"
-          value={String(fleetStats.totalVehicles)}
-          subtext={`${fleetStats.inUse} currently assigned`}
+          value={String(opsCounts.total)}
+          subtext={fleetSubtext}
           accent="default"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -105,9 +110,9 @@ export function DashboardPageContent() {
           }
         />
         <StatCard
-          label="Vehicles available"
-          value={String(fleetStats.available)}
-          subtext="Ready for dispatch"
+          label={getVehicleOperationalStatusLabel("available")}
+          value={String(opsCounts.available)}
+          subtext="Stato operativo"
           accent="success"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -116,9 +121,9 @@ export function DashboardPageContent() {
           }
         />
         <StatCard
-          label="Vehicles in maintenance"
-          value={String(fleetStats.inMaintenance)}
-          subtext="Out of service"
+          label={getVehicleOperationalStatusLabel("in_maintenance")}
+          value={String(opsCounts.in_maintenance)}
+          subtext="Stato operativo"
           accent="warning"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -196,12 +201,13 @@ export function DashboardPageContent() {
                         deadline.sourceDocumentId
                       )
                     : `/vehicles/${deadline.vehicleId}`;
+                const displayLabel = getMaintenanceDeadlineDisplayLabel(deadline);
 
                 return (
                   <li key={`${deadline.vehicleId}-${deadline.id}`} className="px-5 py-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium">{deadline.label}</p>
+                        <p className="text-sm font-medium">{displayLabel}</p>
                         <p className="mt-0.5 font-mono text-xs text-muted">
                           {deadline.licensePlate}
                         </p>

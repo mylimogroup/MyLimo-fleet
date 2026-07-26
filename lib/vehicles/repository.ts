@@ -9,6 +9,10 @@ import type {
   VehicleCostFormData,
 } from "@/lib/types";
 import { getNextDeadlineForVehicle } from "@/lib/vehicles/deadlines";
+import {
+  DEFAULT_VEHICLE_OPERATIONAL_STATUS,
+  resolveVehicleOperationalStatus,
+} from "@/lib/vehicles/operational-status";
 
 export interface VehicleRepository {
   list(filters?: VehicleFilters): Promise<VehicleListItem[]>;
@@ -53,6 +57,7 @@ export function vehicleToListItem(vehicle: Vehicle): VehicleListItem {
     model: vehicle.model,
     version: vehicle.version,
     currentMileage: vehicle.currentMileage,
+    operationalStatus: vehicle.operationalStatus,
     nextDeadline: getNextDeadline(vehicle),
   };
 }
@@ -79,6 +84,10 @@ export function formDataToVehicle(
   const mileage =
     typeof data.currentMileage === "number" ? data.currentMileage : 0;
 
+  const operationalStatus = resolveVehicleOperationalStatus(
+    data.operationalStatus
+  );
+
   if (existing) {
     return {
       ...existing,
@@ -94,6 +103,7 @@ export function formDataToVehicle(
       purchaseDate: data.purchaseDate,
       purchasePrice:
         typeof data.purchasePrice === "number" ? data.purchasePrice : null,
+      operationalStatus,
       updatedAt: now,
       history: appendHistory(existing, {
         type: "vehicle_updated",
@@ -118,6 +128,7 @@ export function formDataToVehicle(
     purchaseDate: data.purchaseDate,
     purchasePrice:
       typeof data.purchasePrice === "number" ? data.purchasePrice : null,
+    operationalStatus,
     documents: [],
     costs: [],
     deadlines: [],
@@ -147,6 +158,7 @@ export function vehicleToFormData(vehicle: Vehicle): VehicleFormData {
     notes: vehicle.notes,
     purchaseDate: vehicle.purchaseDate,
     purchasePrice: vehicle.purchasePrice ?? "",
+    operationalStatus: vehicle.operationalStatus,
   };
 }
 
@@ -163,6 +175,7 @@ export function createEmptyVehicleForm(): VehicleFormData {
     notes: "",
     purchaseDate: null,
     purchasePrice: "",
+    operationalStatus: DEFAULT_VEHICLE_OPERATIONAL_STATUS,
   };
 }
 
