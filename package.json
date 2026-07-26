@@ -10,7 +10,8 @@
     "test:costs": "node --experimental-strip-types --test lib/vehicles/money.test.mjs lib/vehicles/cost-crud.test.mjs",
     "test:phase2": "npx --yes tsx --test lib/maintenance/*.test.mjs lib/vehicles/deadline-source.test.mjs",
     "test:phase4-step1": "npx --yes tsx --test lib/supabase/persistence.test.mjs",
-    "test:phase4-step2": "npx --yes tsx --test lib/supabase/vehicles-persistence.test.mjs"
+    "test:phase4-step2": "npx --yes tsx --test lib/supabase/vehicles-persistence.test.mjs",
+    "test:phase4-step3": "npx --yes tsx --test lib/supabase/maintenance-persistence.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.8",

@@ -6,3 +6,7 @@ export {
   fetchVehicleAggregate,
   persistVehicleNestedState,
 } from "@/lib/supabase/repositories/vehicle-persist";
+export {
+  fetchAllMaintenanceRecords,
+  fetchMaintenanceRecord,
+} from "@/lib/supabase/repositories/maintenance-persist";

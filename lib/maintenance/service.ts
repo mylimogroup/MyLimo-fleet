@@ -33,7 +33,6 @@ import { assertValidMaintenanceForm } from "@/lib/maintenance/validation";
 /**
  * When vehicles persistence is on, flush nested vehicle state written by
  * maintenance sync helpers (deadlines / mileage / history) to Supabase.
- * Maintenance records themselves remain on the mock store until a later step.
  */
 async function syncVehicleNestedStateIfPersisted(
   vehicleId: string
@@ -46,6 +45,44 @@ async function syncVehicleNestedStateIfPersisted(
 }
 
 let recordStore = [...maintenanceRecords];
+/** When true, recordStore is the Supabase-backed cache (not seed mock data). */
+let supabaseMaintenanceCacheActive = false;
+
+function activateSupabaseMaintenanceCache(): void {
+  if (!supabaseMaintenanceCacheActive) {
+    recordStore = [];
+    supabaseMaintenanceCacheActive = true;
+  }
+}
+
+function activateMockMaintenanceCache(): void {
+  if (supabaseMaintenanceCacheActive) {
+    recordStore = [...maintenanceRecords];
+    supabaseMaintenanceCacheActive = false;
+  }
+}
+
+/** Replace the in-memory cache (used when hydrating from Supabase). */
+export function hydrateMaintenanceStore(records: MaintenanceRecord[]): void {
+  recordStore = [...records];
+  supabaseMaintenanceCacheActive = true;
+}
+
+/** Upsert one maintenance record into the in-memory cache. */
+export function upsertMaintenanceInStore(record: MaintenanceRecord): void {
+  const index = recordStore.findIndex((r) => r.id === record.id);
+  if (index === -1) {
+    recordStore = [record, ...recordStore];
+  } else {
+    recordStore[index] = record;
+  }
+  supabaseMaintenanceCacheActive = true;
+}
+
+/** Remove one maintenance record from the in-memory cache. */
+export function removeMaintenanceFromStore(recordId: string): void {
+  recordStore = recordStore.filter((r) => r.id !== recordId);
+}
 
 function resolveCurrentMileage(vehicleId: string): number | null {
   return getVehicleStore().find((v) => v.id === vehicleId)?.currentMileage ?? null;
@@ -172,6 +209,13 @@ export class MockMaintenanceRepository implements MaintenanceRepository {
 }
 
 export function getMaintenanceKPIs(): MaintenanceKPIs {
+  // Supabase mode: never report seed mock costs before/without hydrate.
+  if (
+    shouldUseSupabasePersistence("maintenance") &&
+    !supabaseMaintenanceCacheActive
+  ) {
+    return computeKPIs([]);
+  }
   return computeKPIs(recordStore);
 }
 
@@ -180,10 +224,16 @@ export function getMaintenanceAlerts(): MaintenanceAlert[] {
 }
 
 export function getMaintenanceRepository(): MaintenanceRepository {
-  // Phase 4 Step 1: domain not migrated — mock remains default/fallback.
+  // Phase 4 Step 3: Supabase when configured + MAINTENANCE flag; else mock.
   if (shouldUseSupabasePersistence("maintenance")) {
-    return new SupabaseMaintenanceRepository();
+    activateSupabaseMaintenanceCache();
+    return new SupabaseMaintenanceRepository({
+      onHydrate: hydrateMaintenanceStore,
+      onUpsert: upsertMaintenanceInStore,
+      onRemove: removeMaintenanceFromStore,
+    });
   }
+  activateMockMaintenanceCache();
   return new MockMaintenanceRepository();
 }
 
